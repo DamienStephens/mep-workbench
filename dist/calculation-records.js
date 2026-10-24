@@ -1,7 +1,10 @@
 // Local-only, versioned snapshots. Never discard corrupt or full storage silently.
-export const CURRENT_APP_VERSION = '2.14.0';
+export const CURRENT_APP_VERSION = '2.15.0';
 export const RECORDS_KEY = 'mep-workbench-calculations-v1';
 export const MAX_RECORDS = 100;
+export const BACKUP_FORMAT = 'mep-workbench-backup';
+export const BACKUP_VERSION = 1;
+export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 const clone = value => JSON.parse(JSON.stringify(value));
 const object = v => v && typeof v === 'object' && !Array.isArray(v);
 const name = (value, label) => {
@@ -74,7 +77,8 @@ export function createSnapshot(module, state, result, meta={}) {
     return {label:label+(unit?` (${unit})`:''),value:f.reportValue?String(f.reportValue(state)):selected?String(selected[1]):printable(state[f.key])};
   });
   if(module.id==='tray'&&state.rows)inputRows.push(...state.rows.map((r,i)=>({label:`Cable group ${i+1}`,value:`${r.name}: ${trayQuantity(state,r)} x ${r.od} in. overall diameter; ${r.size?`${r.size} ${Number(r.size)>=250?'kcmil':'AWG'}`:r.sizeClass==='large'?'4/0 AWG or larger (saved class)':'smaller than 4/0 AWG (saved class)'}; arrangement: ${r.arrangement||'unspecified (legacy area screening)'}; diameter source: ${r.diameterReference||'Manual actual cable OD'}${r.diameterReferenceUrl?' · '+r.diameterReferenceUrl:''}${state.service==='control'?' (size not used for control-only area rule)':''}`})));
-  else if(state.rows) inputRows.push(...state.rows.map((r,i)=>({label:`Conductor group ${i+1}`,value:`${r.count} x ${r.size} ${Number(r.size)>=250?'kcmil':'AWG'}`})));
+  else if(module.id==='box'&&state.rows) inputRows.push(...state.rows.map((r,i)=>({label:`Box conductor group ${i+1}`,value:`${r.size} AWG: ${r.conductors??0} entering/spliced conductors; ${r.grounds??0} equipment grounding/bonding conductors; ${r.yokes??0} device yokes; ${r.terminalBlocks??0} terminal-block assemblies; ${r.pigtails??0} internal pigtails`})));
+  else if(state.rows) inputRows.push(...state.rows.map((r,i)=>({label:`Conductor group ${i+1}`,value:`${r.count} x ${r.size} ${Number(r.size)>=250?'kcmil':'AWG'}${module.id==='conduit'?`; insulation: ${(r.insulation||state.insulation||'thhn')==='xhhw2'?'XHHW-2':'THHN / THWN-2'}${r.insulation?' (row selection)':' (project default)'}`:''}`})));
   if(module.id==='tray'&&state.quantityVersion===2&&result.effectiveRungSpacing!=null) inputRows.push({label:'Ladder rung spacing basis',value:`${result.effectiveRungSpacing} in. assumed for design; verify actual installation`});
   if(state.ambientBasis) inputRows.push({label:'Ambient design basis',value:String(state.ambientBasis)});
   if(!fields.length) inputRows.push(...Object.entries(state).map(([label,value])=>({label,value:printable(value)})));
@@ -108,6 +112,117 @@ export function copySummaryFromSnapshot(snapshot) {
   return [s.moduleTitle,'','INPUTS',...s.inputRows.map(r=>`${r.label}: ${r.value}`),'','OUTPUTS',...s.result.results.map(r=>`${r.label}: ${r.displayValue??r.value}${r.unit?' '+r.unit:''}`)].join('\n');
 }
 export function buildSummary(module,state,result,meta={}) { return summaryFromSnapshot(createSnapshot(module,state,result,meta)); }
+
+// Backups contain frozen snapshots, not executable code or live calculator
+// state. Never rebuild old results, migrate their display text, or merge input
+// objects into application configuration when importing them.
+const forbiddenBackupKeys=new Set(['__proto__','prototype','constructor']);
+const safeRecordId=id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(id)&&!forbiddenBackupKeys.has(id);
+function backupJSON(input) {
+  let parsed=input;
+  if(typeof input==='string') {
+    if(input.length>MAX_BACKUP_BYTES||new TextEncoder().encode(input).byteLength>MAX_BACKUP_BYTES) throw Error('This backup exceeds the 20 MiB import limit. Existing calculations are unchanged.');
+    try {parsed=JSON.parse(input.replace(/^\uFEFF/,''));} catch {throw Error('This file is not valid JSON. Choose a MEP Workbench backup. Existing calculations are unchanged.');}
+  }
+  const ancestors=new WeakSet();let remaining=1000000;
+  function visit(value,depth=0) {
+    if(depth>24||--remaining<0) throw Error('This backup is too complex to import. Existing calculations are unchanged.');
+    if(value===null||typeof value==='boolean') return value;
+    if(typeof value==='string') {if(value.length>150000) throw Error('This backup contains oversized text.');return value;}
+    if(typeof value==='number'&&Number.isFinite(value)) return value;
+    if(!value||typeof value!=='object'||ancestors.has(value)) throw Error('This backup contains unsupported JSON values.');
+    const array=Array.isArray(value),prototype=Object.getPrototypeOf(value);
+    if(!array&&prototype!==null&&Object.getPrototypeOf(prototype)!==null) throw Error('This backup must contain plain JSON objects only.');
+    if(Object.getOwnPropertySymbols(value).length) throw Error('This backup contains unsupported JSON properties.');
+    ancestors.add(value);
+    const result=array?[]:{};
+    const keys=Object.keys(value);
+    if(array&&(value.length>100000||keys.length!==value.length)) throw Error('This backup contains an invalid or oversized array.');
+    for(const key of keys) {
+      if(forbiddenBackupKeys.has(key)||key.length>1000) throw Error('This backup contains unsafe JSON property names.');
+      const descriptor=Object.getOwnPropertyDescriptor(value,key);
+      if(!descriptor||!('value' in descriptor)) throw Error('This backup cannot contain executable properties.');
+      if(array&&!/^(0|[1-9][0-9]*)$/.test(key)) throw Error('This backup contains unsupported array properties.');
+      result[key]=visit(descriptor.value,depth+1);
+    }
+    ancestors.delete(value);
+    return result;
+  }
+  const clean=visit(parsed);
+  if(new TextEncoder().encode(JSON.stringify(clean)).byteLength>MAX_BACKUP_BYTES) throw Error('This backup exceeds the 20 MiB import limit. Existing calculations are unchanged.');
+  return clean;
+}
+function parseBackup(input) {
+  const backup=backupJSON(input);
+  if(!object(backup)) throw Error('Choose a MEP Workbench backup with saved calculation records.');
+  let data=backup;
+  if(Object.hasOwn(backup,'format')||Object.hasOwn(backup,'backupVersion')) {
+    if(backup.format!==BACKUP_FORMAT||backup.backupVersion!==BACKUP_VERSION) throw Error('This backup format or version is not supported. Existing calculations are unchanged.');
+    if(typeof backup.exportedAt!=='string'||!Number.isFinite(Date.parse(backup.exportedAt))||typeof backup.appVersion!=='string') throw Error('This backup has incomplete export information.');
+    data=backup.data;
+  }
+  if(!object(data)||data.schemaVersion!==1||!Array.isArray(data.records)) throw Error('This saved calculation schema is not supported. Existing calculations are unchanged.');
+  if(!validJSON(data)) throw Error('This backup contains unsupported or excessively nested calculation data. Existing calculations are unchanged.');
+  if(data.records.length>MAX_RECORDS) throw Error(`This backup exceeds the ${MAX_RECORDS}-calculation limit, including trash. Existing calculations are unchanged.`);
+  const ids=new Set();
+  for(const record of data.records) {
+    if(!object(record)||typeof record.id!=='string'||!record.id||record.id.length>1000||ids.has(record.id)) throw Error('This backup contains missing or duplicate calculation IDs. Existing calculations are unchanged.');
+    if(!['createdAt','updatedAt'].every(key=>typeof record[key]==='string'&&Number.isFinite(Date.parse(record[key])))||(record.trashedAt!==null&&(typeof record.trashedAt!=='string'||!Number.isFinite(Date.parse(record.trashedAt))))) throw Error('This backup contains invalid calculation dates or trash status. Existing calculations are unchanged.');
+    name(record.projectName,'Project name');name(record.calculationName,'Calculation name');
+    validateSnapshot(record.snapshot);ids.add(record.id);
+  }
+  return data;
+}
+// Object key order is not significant in JSON. Metadata outside the frozen
+// snapshot records the source ID when a collision requires a new local ID.
+function recordSignature(record) {
+  function sorted(value) {
+    if(Array.isArray(value)) return value.map(sorted);
+    if(object(value)) return Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])]));
+    return value;
+  }
+  const content=Object.fromEntries(Object.entries(record).filter(([key])=>key!=='id'&&key!=='importSourceId'));
+  return JSON.stringify(sorted(content));
+}
+function freshRecordId(ids) {
+  const base=globalThis.crypto?.randomUUID?.()||`calc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let id=base,index=1;
+  while(ids.has(id)) id=`${base}-${index++}`;
+  return id;
+}
+function importPlan(current,incoming) {
+  const records=clone(current.records),ids=new Set(records.map(record=>record.id));
+  // Reserve every incoming ID too, so remapping cannot take another record's ID.
+  const reserved=new Set([...ids,...incoming.records.map(record=>record.id)]);
+  const signatures=records.map(record=>({record,signature:recordSignature(record)}));
+  let imported=0,skipped=0,remapped=0,importedTrashed=0;const idMappings=[],importedProjectNames=new Set();
+  for(const source of incoming.records) {
+    const signature=recordSignature(source);
+    if(signatures.some(item=>(item.record.id===source.id||item.record.importSourceId===source.id)&&item.signature===signature)) {skipped++;continue;}
+    const record=clone(source);
+    if(ids.has(record.id)||!safeRecordId(record.id)) {
+      const previousId=record.id;record.id=freshRecordId(reserved);record.importSourceId=previousId;
+      idMappings.push({from:previousId,to:record.id});remapped++;
+    }
+    records.push(record);ids.add(record.id);reserved.add(record.id);signatures.push({record,signature});
+    imported++;if(record.trashedAt) importedTrashed++;importedProjectNames.add(projectKey(record.projectName));
+  }
+  if(records.length>MAX_RECORDS) throw Error(`Import would exceed the ${MAX_RECORDS}-calculation limit, including trash. No calculations were imported or overwritten. Export your current records and use another browser profile if needed.`);
+  const warnings=[];
+  if(remapped) warnings.push(`${remapped} calculation ID${remapped===1?' was':'s were'} changed to keep existing records safe. Original snapshot IDs and results were preserved.`);
+  return {data:{...current,records},summary:{imported,skipped,remapped,total:records.length,projects:projectNames(records).length,trashed:records.filter(record=>record.trashedAt).length,importedTrashed,importedProjects:importedProjectNames.size,idMappings,warnings}};
+}
+export function downloadBackup(backup) {
+  // Validate even caller-supplied backups before offering a download.
+  const clean=backupJSON(backup);parseBackup(clean);
+  const text=JSON.stringify(clean);
+  if(new TextEncoder().encode(text).byteLength>MAX_BACKUP_BYTES) throw Error('This backup exceeds the 20 MiB export limit.');
+  if(!globalThis.document||!globalThis.URL?.createObjectURL) throw Error('Backup download is unavailable in this browser.');
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),link=document.createElement('a');
+  link.href=url;link.download=`mep-workbench-backup-${new Date().toISOString().slice(0,10)}.json`;link.hidden=true;
+  try {document.body.append(link);link.click();} finally {link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  return {filename:link.download,byteLength:new TextEncoder().encode(text).byteLength};
+}
 export function createRecordStore(storage) {
   function read() {
     let raw;
@@ -143,6 +258,21 @@ export function createRecordStore(storage) {
     return clone(records);
   }
   return {
+    exportBackup() {
+      const backup={format:BACKUP_FORMAT,backupVersion:BACKUP_VERSION,exportedAt:new Date().toISOString(),appVersion:CURRENT_APP_VERSION,data:clone(read())};
+      // A successful export is guaranteed to be accepted by this importer.
+      parseBackup(backup);return backup;
+    },
+    previewImport(input,{mode='merge'}={}) {
+      if(mode!=='merge') throw Error('Only safe merge import is supported. Existing records cannot be overwritten.');
+      const incoming=parseBackup(input);return importPlan(read(),incoming).summary;
+    },
+    importBackup(input,{mode='merge'}={}) {
+      if(mode!=='merge') throw Error('Only safe merge import is supported. Existing records cannot be overwritten.');
+      const incoming=parseBackup(input),plan=importPlan(read(),incoming);
+      if(plan.summary.imported) write(plan.data);
+      return plan.summary;
+    },
     list({includeTrashed=false}={}) { return clone(read().records.filter(r=>includeTrashed||!r.trashedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))); },
     save(snapshot,{projectName,calculationName}={}) {
       validateSnapshot(snapshot); const d=read();

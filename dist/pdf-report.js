@@ -1,4 +1,4 @@
-import { summaryFromSnapshot, engineeringReviewNote } from './calculation-records.js?v=2.14.0';
+import { summaryFromSnapshot, engineeringReviewNote, projectKey, MAX_RECORDS, CURRENT_APP_VERSION } from './calculation-records.js?v=2.15.0';
 // A dependency-free PDF 1.4 writer. ASCII output keeps xref byte offsets exact.
 // No network requests, uploaded data, mutable shared buffers or print dialog.
 export function pdfText(value) {
@@ -24,7 +24,7 @@ function wrap(text,maxWidth,size,normalize=pdfText) {
   }
   return lines;
 }
-export function createPDF(snapshot) {
+function snapshotPages(snapshot) {
   summaryFromSnapshot(snapshot); // Shared full validation; a failed calculation cannot be exported.
   const s=snapshot,pages=[];let ops=[],y=0;
   // Historical PDFs preserve their original sqrt3 spelling and byte layout.
@@ -61,6 +61,12 @@ export function createPDF(snapshot) {
   heading('Assumptions, warnings & scope');[...new Set([...s.result.warnings,...s.limitations])].forEach(v=>text(`- ${v}`,{size:9.5,gap:7}));
   heading('Source references');s.result.sources.forEach((v,i)=>{ensure(Math.min(100,wrap(`${i+1}. ${v.label}`,516,9.5,reportText).length*13.3+30));text(`${i+1}. ${v.label}`,{size:9.5,gap:2});if(v.url)text(v.url,{size:8.5,gap:9});});
   pages.push(ops);
+  return {pages,reportText};
+}
+function encodePDF(pages,s,reportText=pdfText) {
+  let ops;
+  const emit=(text,x,top,size=10,bold=false)=>ops.push(`BT /${bold?'F2':'F1'} ${size} Tf 1 0 0 1 ${x} ${top} Tm (${escape(reportText(text))}) Tj ET`);
+  const rule=top=>ops.push(`0.78 G 48 ${top} m 564 ${top} l S 0 G`);
   pages.forEach((commands,i)=>{ops=commands;rule(49);emit('For qualified review; not a permit, approval or installation certification.',48,34,8);emit(`Page ${i+1} of ${pages.length}`,499,34,8);});
   const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
   const kids=[];
@@ -74,6 +80,77 @@ export function createPDF(snapshot) {
   for(let i=1;i<objects.length;i++)pdf+=`${String(offsets[i]).padStart(10,'0')} 00000 n \n`;
   pdf+=`trailer\n<< /Size ${objects.length} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return new TextEncoder().encode(pdf);
+}
+export function createPDF(snapshot) {
+  const {pages,reportText}=snapshotPages(snapshot);
+  return encodePDF(pages,snapshot,reportText);
+}
+
+function selectedProjectRecords(projectName,records,{includeTrashed=false}={}) {
+  const key=projectKey(projectName);
+  if(typeof includeTrashed!=='boolean') throw Error('Choose whether to include trashed calculations.');
+  if(!Array.isArray(records)||records.length>MAX_RECORDS) throw Error(`Choose up to ${MAX_RECORDS} saved calculations for a project report.`);
+  const ids=new Set(),selected=[];let excludedTrashed=0;
+  for(const record of records) {
+    if(!record||typeof record!=='object'||typeof record.projectName!=='string') throw Error('A project report requires saved calculation records.');
+    if(projectKey(record.projectName)!==key) continue;
+    if(typeof record.id!=='string'||!record.id||ids.has(record.id)||typeof record.calculationName!=='string'||!record.calculationName.trim()||record.calculationName.length>100||typeof record.createdAt!=='string'||!Number.isFinite(Date.parse(record.createdAt))||(record.trashedAt!==null&&(typeof record.trashedAt!=='string'||!Number.isFinite(Date.parse(record.trashedAt))))) throw Error('This project contains an invalid or duplicate saved calculation.');
+    ids.add(record.id);
+    if(record.trashedAt&&!includeTrashed) {excludedTrashed++;continue;}
+    summaryFromSnapshot(record.snapshot);
+    selected.push(record);
+  }
+  if(!selected.length) throw Error('This project has no saved calculations to export. Trashed calculations are excluded unless requested.');
+  return {selected,excludedTrashed};
+}
+function projectCoverPages(projectName,records,generatedAt,excludedTrashed) {
+  const pages=[];let ops=[],y;
+  const emit=(value,x,top,size=10,bold=false)=>ops.push(`BT /${bold?'F2':'F1'} ${size} Tf 1 0 0 1 ${x} ${top} Tm (${escape(pdfText(value))}) Tj ET`);
+  function newPage() {
+    if(ops.length) pages.push(ops);ops=[];
+    emit('MEP WORKBENCH',48,752,11,true);emit('COMBINED PROJECT REPORT',365,752,9);
+    ops.push('0.78 G 48 739 m 564 739 l S 0 G');y=719;
+  }
+  function text(value,{size=10,bold=false,gap=6}={}) {
+    for(const line of wrap(value,516,size)) {if(y-size*1.4<61)newPage();emit(line,48,y,size,bold);y-=size*1.4;}
+    y-=gap;
+  }
+  newPage();text('Project calculation report',{size:20,bold:true,gap:10});
+  text(`Project: ${projectName}`,{size:13,bold:true});
+  text(`Compiled: ${generatedAt} | Report application: ${CURRENT_APP_VERSION}`,{size:9});
+  const trashCount=records.filter(record=>record.trashedAt).length;
+  text(`${records.length} saved calculation${records.length===1?'':'s'} included${trashCount?` (${trashCount} from trash)`:''}. ${excludedTrashed} trashed calculation${excludedTrashed===1?'':'s'} excluded.`,{size:9,gap:10});
+  text('Saved results are reproduced without recalculation. Each calculation retains its original application version, code basis, inputs, output precision, methods, source references, warnings and scope.',{size:10});
+  text('Calculations are grouped by their current library project. The contents below use current library names; individual reports retain the names recorded with their original snapshots.',{size:9});
+  text('This compilation does not establish compatibility, coordination or compliance across calculations. Verify the adopted code, site conditions, equipment listings and all design assumptions. Not a substitute for electrical engineer or electrician judgement.',{size:9,gap:14});
+  text('CONTENTS',{size:11,bold:true,gap:8});
+  records.forEach((record,index)=>{
+    if(y<130)newPage();
+    text(`${index+1}. ${record.calculationName}${record.trashedAt?' [TRASHED]':''}`,{size:10,bold:true,gap:3});
+    text(`${record.snapshot.moduleTitle} | v${record.snapshot.appVersion} | Generated ${record.snapshot.generatedAt}`,{size:9,gap:3});
+    if(record.snapshot.projectName!==record.projectName||record.snapshot.calculationName!==record.calculationName) text(`Original snapshot: ${record.snapshot.projectName} / ${record.snapshot.calculationName}`,{size:9,gap:3});
+    text(`Library record: ${record.id}`,{size:8,gap:9});
+  });
+  pages.push(ops);return pages;
+}
+export function createProjectPDF(projectName,records,options={}) {
+  const {selected,excludedTrashed}=selectedProjectRecords(projectName,records,options);
+  const generatedAt=options.generatedAt??new Date().toISOString();
+  if(typeof generatedAt!=='string'||!Number.isFinite(Date.parse(generatedAt))) throw Error('A valid compilation date is required.');
+  const label=selected[0].projectName.trim().replace(/\s+/g,' ');
+  const pages=projectCoverPages(label,selected,generatedAt,excludedTrashed);
+  // Use each snapshot's own historical text normalizer. Footers are appended
+  // only after all sections are collected, so numbering spans the whole PDF.
+  for(const record of selected) pages.push(...snapshotPages(record.snapshot).pages);
+  return encodePDF(pages,{projectName:label,calculationName:label,moduleTitle:'Combined project report',appVersion:CURRENT_APP_VERSION});
+}
+export function downloadProjectPDF(projectName,records,options={}) {
+  const {selected}=selectedProjectRecords(projectName,records,options),bytes=createProjectPDF(projectName,records,options);
+  if(!globalThis.document||!globalThis.URL?.createObjectURL) throw Error('PDF download is unavailable in this browser.');
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');
+  link.href=url;link.download=`${pdfText(selected[0].projectName).replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,85)||'project'}-project-report.pdf`;link.hidden=true;
+  try {document.body.append(link);link.click();} finally {link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  return {filename:link.download,byteLength:bytes.byteLength,calculationCount:selected.length};
 }
 export function downloadPDF(snapshot) {
   const bytes=createPDF(snapshot);

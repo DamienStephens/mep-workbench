@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import { build } from 'esbuild';
+const root=new URL('.',import.meta.url);
+const result=await build({entryPoints:[new URL('dist/app.js',root).pathname],bundle:true,format:'iife',write:false});
+let html=fs.readFileSync(new URL('dist/index.html',root),'utf8');
+html=html.replace(/<script src="\.\/theme\.js\?v=[^"]+"><\/script>/,()=>'<script>'+fs.readFileSync(new URL('dist/theme.js',root),'utf8')+'</script>');
+html=html.replace(/<link rel="stylesheet" href="\.\/styles\.css\?v=[^"]+">/,()=>'<style>'+fs.readFileSync(new URL('dist/styles.css',root),'utf8')+'</style>');
+html=html.replace(/<script type="module" src="\.\/app\.js\?v=[^"]+"><\/script>/,'');
+html=html.replace('</body>',()=>'<script>'+result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')+'</script></body>');
+const path=new URL('MEP-Workbench-v2.15-preview.html',root);fs.writeFileSync(path,html);console.log('Built standalone preview:',path.pathname);

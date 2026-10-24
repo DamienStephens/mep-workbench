@@ -1,9 +1,9 @@
-import { mvPresetImpedance } from './mv-cables.js?v=2.14.0';
-export { mvPresetImpedance, mvCableFamilies, mvCableOptions, mvSizeOptions, mvArrangementOptions, mvTemperatureOptions } from './mv-cables.js?v=2.14.0';
-import { necReference } from './code-references.js?v=2.14.0';
-export { calculateCableTray as tray, migrateCableTrayState, setTrayArrangement, trayPhysicalCount, cableTrayDiameterReferences, cableTraySingleSizes } from './cable-tray.js?v=2.14.0';
-import { formatCurrent, currentResult } from './current-display.js?v=2.14.0';
-import { checkVoltageInput, voltageSources } from './voltage.js?v=2.14.0';
+import { mvPresetImpedance, mvSizeOptions } from './mv-cables.js?v=2.15.0';
+export { mvPresetImpedance, mvCableFamilies, mvCableOptions, mvSizeOptions, mvArrangementOptions, mvTemperatureOptions } from './mv-cables.js?v=2.15.0';
+import { necReference } from './code-references.js?v=2.15.0';
+export { calculateCableTray as tray, migrateCableTrayState, setTrayArrangement, trayPhysicalCount, cableTrayDiameterReferences, cableTraySingleSizes } from './cable-tray.js?v=2.15.0';
+import { formatCurrent, currentResult } from './current-display.js?v=2.15.0';
+import { checkVoltageInput, voltageSources } from './voltage.js?v=2.15.0';
 // Calculation engines are intentionally independent of the UI/module registry.
 // NEC 2023 baseline. General circuits only; see module-specific scope and references.
 const sizes=['14','12','10','8','6','4','3','2','1','1/0','2/0','3/0','4/0','250','300','350','400','500','600','700','750'];
@@ -27,6 +27,25 @@ export const conductorRaceways={
  pvc40:{label:'PVC Schedule 40',sizes:[["1/2",0.285,0.114],["3/4",0.508,0.203],["1",0.832,0.333],["1-1/4",1.453,0.581],["1-1/2",1.986,0.794],["2",3.291,1.316],["2-1/2",4.695,1.878],["3",7.268,2.907],["3-1/2",9.737,3.895],["4",12.554,5.022]].map(([size,area,fill40])=>({size,area,fill40}))},
  pvc80:{label:'PVC Schedule 80',sizes:[["1/2",0.217,0.087],["3/4",0.409,0.164],["1",0.688,0.275],["1-1/4",1.237,0.495],["1-1/2",1.711,0.684],["2",2.874,1.15],["2-1/2",4.119,1.647],["3",6.442,2.577],["3-1/2",8.688,3.475],["4",11.258,4.503]].map(([size,area,fill40])=>({size,area,fill40}))},
 };
+// Printed Table 4 single/two-conductor allowances, not products of rounded
+// total areas. See ENGINE-EXPANSION-SOURCES.md for edition/source qualification.
+const extraRacewayFill={
+ imc:{fill53:[.181,.311,.508,.873,1.179,1.924,2.722,4.199,5.610,7.224],fill31:[.106,.182,.297,.510,.690,1.125,1.592,2.456,3.281,4.226]},
+ rmc:{fill53:[.166,.291,.470,.809,1.098,1.806,2.579,3.974,5.305,6.828],fill31:[.097,.170,.275,.473,.642,1.056,1.508,2.325,3.103,3.994]},
+ pvc40:{fill53:[.151,.269,.441,.770,1.052,1.744,2.488,3.852,5.161,6.654],fill31:[.088,.157,.258,.450,.616,1.020,1.455,2.253,3.018,3.892]},
+ pvc80:{fill53:[.115,.217,.365,.656,.907,1.523,2.183,3.414,4.605,5.967],fill31:[.067,.127,.213,.383,.530,.891,1.277,1.997,2.693,3.490]}
+};
+for(const [type,columns] of Object.entries(extraRacewayFill))for(const [i,row] of conductorRaceways[type].sizes.entries()){
+ row.fill53=columns.fill53[i];row.fill31=columns.fill31[i];
+}
+export const conduitInsulations={
+ thhn:{label:'THHN / THWN-2',areas:Object.fromEntries(sizes.map((size,i)=>[size,areas[i]]))},
+ xhhw2:{label:'XHHW-2',areas:Object.fromEntries(sizes.map((size,i)=>[size,[.0139,.0181,.0243,.0437,.0590,.0814,.0962,.1146,.1534,.1825,.2190,.2642,.3197,.3904,.4536,.5166,.5782,.6984,.8709,.9923,1.0532][i]]))}
+};
+export function minimumConduitRaceway(type,area,count){
+ if(!Object.hasOwn(conductorRaceways,type)||!Number.isFinite(area)||area<0||!Number.isInteger(count)||count<1)return undefined;
+ return conductorRaceways[type].sizes.find(row=>area<=row[count===1?'fill53':count===2?'fill31':'fill40']);
+}
 // Comparison uses the published allowance directly, including equality at its boundary.
 export function minimumConductorRaceway(type, area){
  if(!Object.hasOwn(conductorRaceways,type)||!Number.isFinite(area)||area<0)return undefined;
@@ -303,7 +322,42 @@ export function amps(p){
     'Electrical input watts only; mechanical output requires an efficiency adjustment. Not a branch-circuit sizing result.'],[...refs.power,...voltageSources]);
  }catch(e){return fail(e.message);}
 }
-export function conduit(p){if(!p||!Array.isArray(p.rows)||!p.rows.length)return fail('Add at least one conductor row.');let count=0,areaUnits=0;for(const r of p.rows){if(!hasNumbers(r,['count']))return fail('Enter a finite whole-number count in each conductor row.');const w=wire(r.size),n=Number(r.count);if(!w||!Number.isInteger(n)||n<0||n>1000)return fail('Use supported conductor sizes and whole-number counts from 0–1,000.');count+=n;areaUnits+=Math.round(w.area*10000)*n;}const area=areaUnits/10000;if(!count)return fail('At least one conductor is required.');const fraction=count===1?.53:count===2?.31:.4;const minimum=conduitSizes.find(c=>area<=c[`fill${Math.round(fraction*100)}`]);const c=p.trade==='auto'?minimum:conduitSizes.find(c=>c.size===p.trade);if(!c)return fail('Required EMT size exceeds the supported 4-inch range.');const percent=area/c.area*100,pass=area<=c[`fill${Math.round(fraction*100)}`],fillStatus=allowanceCheckStatus(area,c[`fill${Math.round(fraction*100)}`],'Within published fill allowance','Exceeds published fill allowance'),minimumStatus=minimum?allowanceCheckStatus(area,minimum[`fill${Math.round(fraction*100)}`],'Within published fill allowance','Exceeds published fill allowance'):{status:'red',statusText:'Exceeds supported fill range'};return result([{label:'Selected EMT',value:`${c.size} in.`,...fillStatus},{label:'Actual fill',value:fmt(percent),unit:'%',...fillStatus},{label:'Permitted fill',value:fraction*100,unit:'%'},{label:'Fill check',value:pass?'Within fill limit':'Exceeds fill limit',...fillStatus},{label:'Minimum EMT',value:minimum?`${minimum.size} in.`:'Over 4 in.',...minimumStatus},{label:'Conductor area',value:fmt(area),unit:'in²'}],[`${count} total conductors, including EGCs: ${area.toFixed(4)} in².`,`Chapter 9 Table 1: ${count===1?'one conductor = 53%':count===2?'two conductors = 31%':'more than two conductors = 40%'}.`,`Published Table 4 EMT ${fraction*100}% allowance = ${c[`fill${Math.round(fraction*100)}`].toFixed(3)} in²; total internal area = ${c.area} in². Use the published allowance rather than multiplying rounded total area.`],['NEC Chapter 9 Tables 1, 4 and 5 method. Modeled Table 5 areas and Table 4 EMT allowances checked against published NEC 2023. Insulated copper THHN/THWN-2 only; count neutrals and insulated grounds for physical fill.','No cables, bare grounds, compact conductors, mixed insulation types or ≤24-inch nipple exceptions. Fill compliance does not establish pulling feasibility, derating, bend radius or jam clearance.'],refs.conduit);}
+export function conduit(p){
+ if(!p||!Array.isArray(p.rows)||!p.rows.length||p.rows.length>1000)return fail('Add 1–1,000 conductor rows.');
+ const type=p.racewayType??'emt',insulation=p.insulation??'thhn';
+ if(!Object.hasOwn(conductorRaceways,type))return fail('Choose EMT, IMC, RMC, PVC Schedule 40 or PVC Schedule 80.');
+ if(!Object.hasOwn(conduitInsulations,insulation))return fail('Choose THHN / THWN-2 or XHHW-2 insulation.');
+ const raceway=conductorRaceways[type];let count=0,areaUnits=0;const schedule=[];
+ for(const row of p.rows){
+  if(!hasNumbers(row,['count']))return fail('Enter a finite whole-number count in each conductor row.');
+  const n=Number(row.count),kind=row.insulation===''?insulation:(row.insulation??insulation);
+  if(!Object.hasOwn(conduitInsulations,kind)||!wire(row.size)||!Number.isInteger(n)||n<0||n>1000)return fail('Use supported insulation and conductor sizes, with whole-number counts from 0–1,000.');
+  const area=conduitInsulations[kind].areas[row.size];count+=n;areaUnits+=Math.round(area*10000)*n;
+  if(n)schedule.push(`${n} × ${wireLabel(row.size)} ${conduitInsulations[kind].label} at ${area.toFixed(4)} in² each.`);
+ }
+ if(!count)return fail('At least one conductor is required.');
+ const area=areaUnits/10000,percentLimit=count===1?53:count===2?31:40,key=`fill${percentLimit}`;
+ const minimum=minimumConduitRaceway(type,area,count),selected=p.trade==='auto'?minimum:raceway.sizes.find(row=>row.size===p.trade);
+ if(!selected)return fail(p.trade==='auto'?`Required ${raceway.label} size exceeds the supported 4-inch range.`:'Choose Auto or a supported raceway trade size.');
+ const allowed=selected[key],percent=area/selected.area*100,pass=area<=allowed;
+ const fillStatus=allowanceCheckStatus(area,allowed,'Within published fill allowance','Exceeds published fill allowance');
+ const minimumStatus=minimum?allowanceCheckStatus(area,minimum[key],'Within published fill allowance','Exceeds published fill allowance'):{status:'red',statusText:'Exceeds supported fill range'};
+ const sourceList=[refs.conduit[0],...(type==='emt'?[refs.conduit[1]]:[necReference(`Chapter 9 Table 4: ${raceway.label} total and 40% areas`,type,true),{label:'NFPA Table 4 printed 53% / 31% numeric cells: published 2008 edition cross-check; verify the project-adopted edition',url:'https://www.powerandcables.com/wp-content/uploads/2020/01/2008-National-Electrical-Code-NFPA-70.pdf#page=677',category:'Published table reference'}]),refs.conduit[2]];
+ if(p.rows.some(row=>(row.insulation===''?insulation:(row.insulation??insulation))==='xhhw2'))sourceList.push({label:'nVent HOFFMAN Technical Information, printed p.47: standard XHHW / XHHW-2 conductor areas',url:'https://www.nvent.com/sites/default/files/acquiadam/assets/Cat-00059_Chapter13.pdf#page=48',category:'Manufacturer table reference'});
+ return result([
+  {label:`Selected ${raceway.label}`,value:`${selected.size} in.`,...fillStatus},
+  {label:'Actual fill',value:fmt(percent),unit:'%',...fillStatus},
+  {label:'Permitted fill',value:percentLimit,unit:'%'},
+  {label:'Fill check',value:pass?'Within fill limit':'Exceeds fill limit',...fillStatus},
+  {label:`Minimum ${raceway.label}`,value:minimum?`${minimum.size} in.`:'Over 4 in.',...minimumStatus},
+  {label:'Conductor area',value:fmt(area),rawValue:area,unit:'in²'},
+  {label:'Published fill allowance',value:allowed,unit:'in²'}
+ ],[`${count} total conductors, including EGCs: ${area.toFixed(4)} in².`,...schedule,`Chapter 9 Table 1: ${count===1?'one conductor = 53%':count===2?'two conductors = 31%':'more than two conductors = 40%'}.`,`Published Table 4 ${raceway.label} ${percentLimit}% allowance = ${allowed.toFixed(3)} in²; total internal area = ${selected.area} in². Use the published allowance rather than multiplying rounded total area.`],[
+  'Standard noncompact single insulated THHN/THWN-2 and XHHW-2 area model. Count every neutral and insulated ground for physical fill, regardless of current-carrying treatment. Per-row insulation overrides may mix these two supported families.',
+  ...(type!=='emt'?['Non-EMT 53% / 31% cells were cross-checked against a published NFPA Table 4 reproduction; the existing total / 40% cells retain the project’s NEC 2023 verification. Confirm the selected cells in the project-adopted edition before final design.']:[]),
+  'No multiconductor cables, bare grounds, compact conductors or ≤24-inch nipple exceptions. Fill compliance does not establish pulling feasibility, derating, bend radius or jam clearance.'
+ ],sourceList);
+}
 // NEC 2023 Chapter 9 Table 9, 75°C / 60 Hz; Ω per 1,000 ft.
 // [X PVC/aluminum conduit, X steel, R uncoated Cu PVC, R Cu steel,
 //  R Al PVC, R Al steel, R Cu aluminum conduit, R Al aluminum conduit].
@@ -321,7 +375,7 @@ export const dropImpedance={
  '400':[.040,.049,.033,.035,.054,.055,0.038,0.059],'500':[.039,.048,.027,.029,.043,.045,0.032,0.048],
  '600':[.039,.048,.023,.025,.036,.038,0.028,0.041],'750':[.038,.048,.019,.021,.029,.031,0.024,0.034]
 };
-export function migrateDropState(input){const state={pf:1,raceway:'steel',parallelSets:1,impedanceMode:'table9',resistance:'',reactance:'',impedanceBasis:'',...input};delete state.target;return state;}
+export function migrateDropState(input){const state={pf:1,raceway:'steel',parallelSets:1,impedanceMode:'table9',resistance:'',reactance:'',impedanceBasis:'',...input};if(!['size','distance'].includes(state.solveFor))delete state.target;return state;}
 export function dropStatus(percent){return percent<=3?'green':percent<5?'orange':'red';}
 export function drop(p){
  if(p&&typeof p==='object')p={pf:1,raceway:'steel',parallelSets:1,impedanceMode:'table9',...p};
@@ -363,8 +417,8 @@ export function drop(p){
   if(vd>V)return fail('Estimated drop exceeds starting voltage. This approximation is outside its useful range; review length, current, conductor size and the circuit model.');
   const status=dropStatus(pct),meaning=status==='green'?'At or below 3%':status==='orange'?'Above 3% and below 5%':'At or above 5%';
   return result([
-   {label:'Percentage voltage drop',value:fmt(pct),unit:'%',status},
-   {label:'Estimated voltage drop',value:fmt(vd),unit:'V'},
+   {label:'Percentage voltage drop',value:fmt(pct),rawValue:pct,unit:'%',status},
+   {label:'Estimated voltage drop',value:fmt(vd),rawValue:vd,unit:'V'},
    {label:'Estimated voltage at end of run',value:fmt(V-vd),unit:'V'},
    {label:'Voltage-drop guidance',value:meaning,status},
    {label:'Parallel sets',value:sets},
@@ -389,3 +443,107 @@ export function drop(p){
  }catch(e){return fail(e.message);}
 }
 export function box(p){if(p&&typeof p==='object')p={terminalBlocks:0,...p};if(!hasNumbers(p,['conductors','grounds','yokes','studs','terminalBlocks','volume']))return fail('Enter finite numeric values for every box count and volume.');const w=wire(p.size),n=Number(p.conductors),g=Number(p.grounds),y=Number(p.yokes),s=Number(p.studs),t=Number(p.terminalBlocks),v=Number(p.volume);if(!w?.volume)return fail('Box fill supports #14 through #6 AWG only.');if(s>2)return fail('Enter 0–2 support fitting types: luminaire stud and/or hickey.');if(!valid(n,g,y,s,t,v)||![n,g,y,s,t].every(x=>Number.isInteger(x)&&x>=0)||v<0)return fail('Enter nonnegative whole-number counts and a nonnegative box volume.');const groundUnits=g===0?0:g<=4?1:1+(g-4)*.25,clampUnits=p.clamps?1:0,supportUnits=s,units=n+groundUnits+clampUnits+2*y+supportUnits+t,required=units*w.volume;if(!units)return fail('Enter at least one box-fill item.');const volumeStatus=allowanceCheckStatus(required,v,'Within available box volume','Exceeds available box volume');return result([{label:'Required box volume',value:fmt(required),unit:'in³',...volumeStatus},{label:'Available box volume',value:v,unit:'in³',...volumeStatus},{label:'Volume check',value:v>=required?'Sufficient volume':'Insufficient volume',...volumeStatus},{label:'Volume allowances',value:fmt(units)},{label:'Volume per allowance',value:w.volume,unit:'in³'}],[`${n} insulated conductor allowances + ${fmt(groundUnits)} grounding allowances + ${clampUnits} clamp allowance + ${2*y} device-yoke allowances + ${supportUnits} support allowance + ${t} terminal-block assembly allowance(s) = ${fmt(units)}.`,`${fmt(units)} × ${w.volume} in³ per ${w.size} AWG = ${fmt(required)} in³.`,`Grounds: first 1–4 = one allowance; each additional = ¼ allowance. Each terminal-block assembly adds one allowance based on the largest conductor terminated; this uniform-size model uses the selected conductor size.`],['NEC 2023 314.16(B)(1)–(6) and Table 314.16(B)(1). Uniform conductor size only. Count conductors entering and terminating or passing through; pigtails wholly within the box normally do not count.','Each standard device yoke counts as two allowances. One or more internal clamps count once; each support fitting type (stud or hickey) counts once, up to two allowances. Ground allowance assumes entering EGCs/bonding jumpers of the selected size. Every terminal-block assembly must be counted, and the selected uniform conductor size must include its largest terminated conductor.','Mixed sizes, long unbroken loops, larger/multiple-gang devices, barriers, luminaire exceptions and conductors larger than #6 require a separate review. Use the marked usable box/extension volume; do not infer volume from outside dimensions.'],refs.box);}
+
+// Load-start workflow is deliberately separate from the explicit-OCPD engine.
+// The entered sizing load ALREADY includes all applicable load factors.
+export function conductorFromLoad(p){
+ if(!hasNumbers(p,['sizingLoad'])||Number(p.sizingLoad)<=0||Number(p.sizingLoad)>4000)return fail('Enter a positive sizing load up to 4,000 A, already inclusive of applicable load factors.');
+ const load=Number(p.sizingLoad),ocpd=standard.find(rating=>rating>=load);
+ if((p.voltageDropEnabled===true||p.voltageDropEnabled==='true')&&hasNumbers(p,['current'])&&Number(p.current)>load)return fail('Actual voltage-drop operating current cannot exceed the entered sizing load.');
+ const out=conductor({...p,ocpd});if(out.error)return out;
+ return {...out,results:[...out.results,currentResult('Entered sizing load',load,load),{label:'Suggested standard OCPD',value:ocpd,unit:'A'}],steps:[`Entered sizing load = ${formatCurrent(load)} A, already inclusive of required continuous-load, demand, motor and other applicable factors. No further 125% multiplier or diversity is applied.`,`First modeled standard rating not below the unrounded sizing load = ${ocpd} A. The existing conductor engine then conservatively sizes ampacity to this OCPD, without a next-size-up exception.`,...out.steps],warnings:['The suggested standard OCPD is a starting point, not a complete load calculation or protection design. Verify branch/feeder requirements, equipment MOCP/MCA, motor/HVAC rules, listing, demand/continuous factors and coordination separately. Use actual operating current, not the adjusted sizing load, for voltage drop.',...out.warnings]};
+}
+
+// Reuses drop() for every eligibility/voltage/model guard before inverting the
+// same first-order series equation. No rounded result governs size selection.
+function reverseDropCoefficient(p){
+ let R,X;
+ if(p.impedanceMode==='manual'){R=Number(p.resistance);X=Number(p.reactance);}
+ else if(p.impedanceMode==='mvPreset'){const mv=mvPresetImpedance(p);R=mv.r;X=mv.x;}
+ else{const data=dropImpedance[p.size],steel=p.raceway==='steel',al=p.raceway==='aluminum';R=data[al?(p.material==='aluminum'?7:6):(p.material==='aluminum'?4:2)+(steel?1:0)];X=data[steel?1:0];}
+ return (Number(p.phase)===3?Math.sqrt(3):2)*(Number(p.current)/Number(p.parallelSets))/1000*(R*Number(p.pf)+X*Math.sqrt(Math.max(0,1-Number(p.pf)**2)));
+}
+export function reverseDrop(input){
+ const p={pf:1,raceway:'steel',parallelSets:1,impedanceMode:'table9',...input};
+ if(!['size','distance'].includes(p.mode))return fail('Choose conductor size or maximum one-way distance.');
+ if(!hasNumbers(p,['target','current'])||Number(p.target)<=0||Number(p.target)>=100||Number(p.current)<=0)return fail('Reverse voltage drop requires positive actual current and a target greater than 0% and less than 100%.');
+ if(p.mode==='size'&&p.impedanceMode==='manual')return fail('Project R/X supports maximum distance only. A single entered impedance does not define a size library. Choose Table 9 or an MV cable preset to find a size.');
+ if(p.mode==='size'&&(!hasNumbers(p,['length'])||Number(p.length)<=0))return fail('Enter a positive one-way length for conductor-size selection.');
+ const target=Number(p.target);
+ if(p.mode==='distance'){
+  const probe=drop({...p,length:0});if(probe.error)return probe;
+  const perFoot=reverseDropCoefficient(p);
+  if(!Number.isFinite(perFoot)||perFoot<=0)return fail('No finite maximum distance can be established from this current and impedance.');
+  const maximum=(Number(p.voltage)*target/100)/perFoot;
+  if(!Number.isFinite(maximum)||maximum<=0)return fail('Maximum distance is outside the supported numeric range.');
+  // Keep the equation boundary exact; display is conservatively rounded DOWN.
+  // Rounding up would advertise a distance that can exceed the selected target.
+  let displayed=Math.floor(maximum*1000)/1000;
+  if(!Number.isFinite(displayed)||displayed<=0)return fail('Maximum distance is below the supported 0.001 ft display resolution or outside the numeric range.');
+  let out=drop({...p,length:displayed});if(out.error)return out;
+  if(out.results.find(row=>row.label==='Percentage voltage drop').rawValue>target){displayed=Math.floor((displayed-.001)*1000)/1000;out=drop({...p,length:displayed});if(out.error)return out;}
+  if(displayed<=0)return fail('Maximum distance is below the supported 0.001 ft display resolution.');
+  return {...out,results:[{label:'Maximum one-way distance',value:displayed,rawValue:maximum,unit:'ft'},{label:'Voltage-drop target',value:target,unit:'%'},...out.results],steps:[`Lmax = (V × target / 100) / voltage drop per foot = (${p.voltage} × ${target} / 100) / ${perFoot} = ${maximum} ft one-way.`,`The displayed distance is rounded down to 0.001 ft, never up. The remaining results evaluate that displayed distance, not the previous length input.`,...out.steps],warnings:['Maximum distance is a voltage-drop-only limit for this segment and the entered actual operating current. It is not an ampacity, installation, equipment-voltage or complete-path design.',...out.warnings]};
+ }
+ const candidates=p.impedanceMode==='mvPreset'?mvSizeOptions(p).map(([size])=>size):conductors.filter(w=>Object.hasOwn(dropImpedance,w.size)&&(p.material!=='aluminum'||w.size!=='14')&&(Number(p.parallelSets)<=1||w.cm>=105600)).map(w=>w.size);
+ if(!candidates.length)return fail('No supported sizes are available for the chosen voltage-drop model.');
+ let selected,selectedOutput;
+ for(const size of candidates){
+  const candidate={...p,...(p.impedanceMode==='mvPreset'?{mvSize:size}:{size})};
+  const probe=drop({...candidate,length:0});if(probe.error)return probe;
+  const computed=drop(candidate);
+  if(computed.error){if(/exceeds starting voltage/.test(computed.error))continue;return computed;}
+  const pct=computed.results.find(row=>row.label==='Percentage voltage drop').rawValue;
+  if(Number.isFinite(pct)&&pct>0&&pct<=target){selected=size;selectedOutput=computed;break;}
+ }
+ if(!selected)return fail('No supported conductor in this model meets the voltage-drop target. Reduce length/current, revise the parallel arrangement, or use project-specific engineering data; no passing size is selected.');
+ const out=selectedOutput;
+ return {...out,results:[{label:'Minimum size for voltage drop',value:wireLabel(selected)},{label:'Voltage-drop target',value:target,unit:'%'},{label:'Target check',value:'Within target',status:'green',statusText:'Within entered segment target'},...out.results],steps:[`Searched supported sizes in ascending physical size within the selected impedance model; missing manufacturer/table rows are not interpolated. Selected ${wireLabel(selected)} using the unrounded series-equation percentage.`,...out.steps],warnings:['This is the minimum size for voltage drop ONLY. Check ampacity, OCPD, grounding, terminal rating, installation and parallel eligibility separately; a voltage-drop result is not a complete conductor selection.',...out.warnings]};
+}
+
+// Mixed-size schedule. Device yokes and terminal-block assemblies are assigned
+// to the row for their largest connected/terminated conductor respectively.
+// pigtails never add conductor volume, but do participate in largest-present
+// clamp/support sizing. Long loops must already be entered as two allowances.
+export function boxMixed(p){
+ if(!p||!Array.isArray(p.rows)||!p.rows.length||p.rows.length>1000)return fail('Add 1–1,000 mixed-size box rows.');
+ const input={studs:0,clamps:false,...p};
+ if(!hasNumbers(input,['studs','volume'])||!Number.isInteger(Number(input.studs))||Number(input.studs)<0||Number(input.studs)>2||Number(input.volume)<0)return fail('Enter 0–2 support-fitting types and a finite nonnegative usable box volume.');
+ if(typeof input.clamps!=='boolean')return fail('Choose whether internal cable clamps are present.');
+ let insulated=0,devices=0,blocks=0,grounds=0,largestGround=0,largestPresent=0,groundSize='',presentSize='',counts=0;const steps=[];
+ for(const raw of input.rows){
+  if(!raw||typeof raw!=='object')return fail('Enter a supported size and counts for each box row.');
+  const row={conductors:0,grounds:0,yokes:0,terminalBlocks:0,pigtails:0,...raw},w=wire(row.size);
+  if(!w?.volume)return fail('Mixed box fill supports #14, #12, #10, #8 and #6 AWG only.');
+  const keys=['conductors','grounds','yokes','terminalBlocks','pigtails'];
+  if(!hasNumbers(row,keys)||keys.some(key=>!Number.isInteger(Number(row[key]))||Number(row[key])<0||Number(row[key])>1000))return fail('Use whole-number counts from 0–1,000 for every box row.');
+  const n=Number(row.conductors),g=Number(row.grounds),y=Number(row.yokes),t=Number(row.terminalBlocks),internal=Number(row.pigtails);
+  if(n+g+y+t+internal>0&&w.volume>largestPresent){largestPresent=w.volume;presentSize=w.size;}
+  if(g&&w.volume>largestGround){largestGround=w.volume;groundSize=w.size;}
+  insulated+=n*w.volume;devices+=2*y*w.volume;blocks+=t*w.volume;grounds+=g;counts+=n+2*y+t;
+  if(n+g+y+t+internal)steps.push(`${wireLabel(w.size)}: ${n} insulated conductor allowances × ${w.volume} = ${n*w.volume} in³; ${y} device yoke(s) × 2 × ${w.volume} = ${2*y*w.volume} in³; ${t} terminal-block assembly/assemblies × ${w.volume} = ${t*w.volume} in³; ${g} entering ground(s); ${internal} wholly internal pigtail(s).`);
+ }
+ if(!largestPresent)return fail('Enter at least one conductor, ground, connected device, terminal-block assembly or internal pigtail.');
+ const groundUnits=grounds===0?0:1+Math.max(0,grounds-4)*.25,groundVolume=groundUnits*largestGround;
+ const clampVolume=input.clamps?largestPresent:0,supportVolume=Number(input.studs)*largestPresent;
+ const required=insulated+devices+blocks+groundVolume+clampVolume+supportVolume,available=Number(input.volume);
+ if(required===0)return fail('Wholly internal pigtails alone have no counted volume. Enter the other box-fill items.');
+ const status=allowanceCheckStatus(required,available,'Within available box volume','Exceeds available box volume');
+ return result([
+  {label:'Required box volume',value:fmt(required),rawValue:required,unit:'in³',...status},
+  {label:'Available box volume',value:available,unit:'in³',...status},
+  {label:'Volume check',value:required<=available?'Sufficient volume':'Insufficient volume',...status},
+  {label:'Insulated-conductor volume',value:fmt(insulated),unit:'in³'},
+  {label:'Grounding-conductor volume',value:fmt(groundVolume),rawValue:groundVolume,unit:'in³'},
+  {label:'Device-yoke volume',value:fmt(devices),unit:'in³'},
+  {label:'Internal-clamp volume',value:fmt(clampVolume),unit:'in³'},
+  {label:'Support-fitting volume',value:fmt(supportVolume),unit:'in³'},
+  {label:'Terminal-block volume',value:fmt(blocks),unit:'in³'},
+  {label:'Volume allowances',value:counts+groundUnits+(input.clamps?1:0)+Number(input.studs)}
+ ],[...steps,grounds?`${grounds} entering EGCs/bonding jumpers: one allowance for the first 1–4, plus ¼ for each additional = ${groundUnits} allowances, all at the largest entering ground (${groundSize} AWG, ${largestGround} in³) = ${groundVolume} in³.`:'No entering EGC/bonding-jumper allowance.',`Largest conductor present = ${presentSize} AWG (${largestPresent} in³), including entered internal-only pigtails. Internal clamps together = ${clampVolume} in³; ${input.studs} support-fitting type(s) = ${supportVolume} in³.`,`Total = ${insulated} + ${groundVolume} + ${devices} + ${clampVolume} + ${supportVolume} + ${blocks} = ${required} in³. Compare unrounded total to marked usable volume ${available} in³.`],[
+  'Each row counts entering/terminating or pass-through insulated conductors at that size. Enter a qualifying long unbroken loop as two conductor allowances. Wholly internal pigtails have no conductor allowance but must be represented if larger than the other conductors for clamp/support sizing.',
+  'Assign each standard single-gang yoke to the largest conductor connected to its device(s), including applicable pigtails or grounds. Assign each terminal-block assembly to the largest conductor terminated to it. Do not put the same device or assembly on multiple rows.',
+  'All entering EGCs/bonding jumpers share the largest-entering-ground basis: first 1–4 count one allowance, each additional counts ¼. One or more internal clamps count once at the largest conductor present. Each support-fitting type (stud and/or hickey) counts once at that same size.',
+  'Use marked usable box/extension volume. Barriers require separate compartment calculations. Wider/multiple-gang devices, luminaire exceptions, special clamp assemblies, conductors larger than #6 and other special arrangements need separate review.'
+ ],[necReference('314.16(B)(1)–(6) and Table 314.16(B)(1): per-size conductor, ground, yoke, clamp, support and terminal-block volume basis','box',true)]);
+}

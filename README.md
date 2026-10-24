@@ -1,3 +1,5 @@
+> v2.15 release: see [RELEASE-2.15.md](RELEASE-2.15.md) for the new tools, scope limits, local preview and verification status. Publication was authorized on October 24, 2026.
+
 # MEP Workbench
 
 Private, buildless electrical calculation website. Ten modules use pure calculation engines in `dist/calc.js`, `dist/transformer-protection.js`, `dist/cable-tray.js` and `dist/mv-cables.js`, with the UI/module registry in `dist/app.js`. Add a module by registering fields and supplying a calculation export returning results, steps, warnings, sources and optional validation error.

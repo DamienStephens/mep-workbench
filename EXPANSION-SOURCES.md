@@ -1,0 +1,55 @@
+# NEC 2023 motor, grounding/bonding and commercial load expansion
+
+Research and implementation date: 2026-10-24. Files: `dist/expansion-calculators.js`, `dist/expansion-modules.js`, `expansion-calculators-tests.mjs`.
+
+These are bounded engineering calculations, not a complete NEC implementation or an installation approval. Sources are attached to every result, including validation errors. The new results deliberately do **not** use the existing workbench's `verified-modeled-provisions` flag: this pass checked public primary-source reproductions and relevant code-development records, not every selected provision in the final NFPA LiNK viewer. The viewer's public page returned a JavaScript application without extractable code text.
+
+## Source register
+
+1. [NEC 2023 Article 430, official edition destination](https://link.nfpa.org/publications/70/2023/chapters/4/articles/430). Final governing reference for 430.6, 430.22, 430.32 and Table 430.52(C)(1). The 2023 table/allowance numbering was checked in the ICC-hosted course below.
+2. [ICC / Hunter Technical Services, Motor Calculations, 2024](https://www.iccsafe.org/wp-content/uploads/Session-96-Motor-Calculations.pdf). Public primary instructional presentation. Relevant PDF pages 9–10: 430.22/430.24; 13–14: separate overload requirements; 16–18: short-circuit/ground-fault devices, 2023 subsection naming, next-standard allowance and worked cases. The 50 hp, 460 V, nameplate 62 A example gives table current 65 A, conductor minimum 81.25 A, copper #4 at 75°C, 77.5 A initial overload limit and 125 A initial time-delay fuse ceiling. The course has an arithmetic typo in its displayed intermediate fuse current; this implementation calculates 65 × 1.75 = 113.75 A directly.
+3. [Eaton, NEMA contactors and starters reference](https://www.eaton.com/content/dam/eaton/products/industrialcontrols-drives-automation-sensors/nema-contactors-and-starters-v5-t2-ca08100006e.pdf). Manufacturer's reproduced Tables 430.248 and 430.250; single-phase page V5-T2-153. This is a manufacturer reference/older-edition reproduction, not proof that every motor provision was checked in final 2023 text.
+4. [Schneider Electric, three-phase full-load currents](https://productinfo.se.com/8536db0901_motorcontrolsolutions_db/8536db0901-db-motor-control-solutions/English/8536DB0901R0119%20Motor%20Control%20Solutions%20for%20the%20North%20American%20MarketSchnei_0000295698.xml/%24/Full-LoadCurrentThree-PhaseAlternat-70E6F773). Independent manufacturer table, explicitly described as based on NEC 2017 Table 430.250. The modeled four voltage columns agree with the Eaton reference. The unmodeled 200 V / 1 hp cell differs between public reproductions, so it was not imported.
+5. [NEC 2023 Article 250, official edition destination](https://link.nfpa.org/publications/70/2023/chapters/2/articles/250).
+6. [NFPA, Grounding and Bonding: Using the Tables in Article 250, hosted by City of Salinas](https://www.salinas.gov/files/sharedassets/city/v/1/fire-department/documents/grounding-bonding-fact-sheet.pdf). Primary NFPA educational publication, 2020-era reference. PDF pp. 2–3 reproduce Table 250.66 and electrode exceptions; pp. 4–5 distinguish Table 250.102(C)(1), 12.5% and per-raceway/common jumpers; pp. 6–7 explain Table 250.122 and its next-row lookup. Reused numerical fixture: two parallel 500 kcmil Cu phase conductors require a 2/0 Cu GEC. Five 400 kcmil Cu phase conductors yield a 250 kcmil common Cu bonding jumper, or 1/0 Cu for each individual raceway jumper. This implementation stops Table 250.122 at 4,000 A; higher rows are not asserted or extrapolated.
+7. [NFPA CMP-5 2023-cycle first-draft responses](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2022_NEC_P05_FD_PIResponses.pdf). Cross-check for Table 250.102(C)(1), Notes 1–2, and the distinction between a common and individual supply-side jumper. A high-area mixed-material jumper requires an equivalent-ampacity conversion and is rejected rather than guessed.
+8. [NEC 2023 Article 220, official edition destination](https://link.nfpa.org/publications/70/2023/chapters/2/articles/220).
+9. [NFPA CMP-2 public-input responses, subsequent revision cycle](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2025_NEC_P02_FD_PIResponses.pdf). Used to inspect existing 2023 numbering/text, table values, and the committee discussion of 220.60. Proposed edits are **not** treated as adopted requirements. Modeled existing facts: office/retail/warehouse lighting 1.3/1.9/1.2 VA/ft²; the lighting table's continuous allowance note; warehouse first 12,500 VA at 100%, remainder 50%; non-dwelling receptacles first 10,000 VA at 100%, remainder 50%; office comparison is after receptacle demand against 1 VA/ft². Sections are 220.42(A), 220.43, 220.45 and 220.47. Public Input 309's committee response identifies why the motor allowance belongs in the noncoincident comparison. The file is larger than the text-open limit; relevant indexed passages were retrieved with targeted searches.
+10. [NFPA CMP-2 2023-cycle second-draft agenda](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2022_NEC_P02_SD_MeetingAgenda_10_21.pdf). Corroborates the retained 220.51 fixed-space-heating 100% basis and branch-circuit floor, and the office lighting unit load.
+11. [NEC 2023 Article 230](https://link.nfpa.org/publications/70/2023/chapters/2/articles/230) and [Article 310](https://link.nfpa.org/publications/70/2023/chapters/3/articles/310). Service continuous-load basis and conductor ampacity/ambient references. Motor conductor calculations reuse the repository's existing tested Table 310.16 and circular-mil data, rather than introduce a second ampacity table.
+
+## Implemented bounds and deliberate exclusions
+
+### Motor
+
+- Exact listed rows only. Single-phase: 1.5–10 hp at 115, 208 or 230 V. Three-phase squirrel-cage induction: 1.5–100 hp at 208, 230, 460 or 575 V. No interpolation, derived FLC or system-voltage ratio shortcut.
+- Normal-speed/torque continuous duty, separate overload protection, one motor circuit per raceway. Conductor ampacity is 125% of table FLC, with 90°C insulation ambient correction constrained by 60°C/75°C termination ampacity. Cu/Al, one conductor per phase; no parallel conductors.
+- Initial inverse-time / dual-element time-delay / nontime-delay ceilings: 250% / 175% / 300% of table FLC, with the permitted next standard rating. These are maxima, not device recommendations. No starting-exception increase.
+- Separate initial overload ceiling uses actual nameplate current at 125% only for the specified nameplate qualification, otherwise 115%. It is not a relay-dial selection.
+- Excludes fractional/1 hp rules, VFDs, hermetic compressor circuits, synchronous/wound-rotor/multispeed motors, fire pumps, intermittent duty, motor feeders, grounding and fill.
+
+### Grounding and bonding
+
+- EGC: actual upstream OCPD >0 through 4,000 A, Cu/Al; next table row, not interpolation. Optional 250.122(B) same-phase-material nonthermal area increase. The minimum phase conductor must be entered independently; the engine does not infer it from OCPD.
+- GEC: equivalent area of one corresponding phase for 1–20 equal parallel conductors. Cu/Al supply and GEC columns. Electrode-only rod/pipe/plate and copper concrete-encased caps require explicit confirmation and never increase a smaller table result.
+- Bonding: Table 250.102(C)(1), not a mislabeled Table 250.66 lookup. A main/system/common jumper uses total phase area; an individual supply-side jumper uses the conductor in one raceway. Above table thresholds, same-material area ×12.5%, rounded upward to a supported conductor. High-area mixed-material conversion is blocked.
+- No neutral demand sizing, downstream bonding permission, piping/CSST, ground-ring exceptions, soil/electrode arrangement, common GEC taps or fault-clearing verification. Aluminum restrictions remain explicit.
+
+### Commercial schedule and service handoff
+
+- One office, retail, or storage-warehouse occupancy. Table lighting minimum is compared with actual lighting treated as continuous (125%); the table minimum is not multiplied a second time. This conservatively covers an actual lighting installation above the table minimum and does not claim the energy-code alternative. Table 220.45 demand then applies to general illumination.
+- Office receptacle minimum is `max(220.47 demanded receptacle load, area × 1 VA/ft²)`, not an area floor applied before the demand factor. Dedicated/continuous receptacles are not admitted to the general-receptacle demand bucket.
+- Other noncontinuous/continuous categories use 100%/125%. General motors carry their applicable table-current equivalent VA, plus one 25% largest-operating-motor allowance.
+- HVAC scope is intentionally narrow: fixed resistance heating and **one** cooling motor/compressor before its 25% allowance, on the same service current basis. Noncoincident heating/cooling is a user-confirmed condition; compare adjusted operating scenarios. Multi-motor HVAC, auxiliary heat, MCA and pre-factored equipment figures are outside the input contract.
+- 220.51 largest supplied heating-branch rating is a current floor. It does not fabricate additional connected VA. Full-precision final service current is returned in `serviceInputs.load`; the service module must not apply another 125%. Suggested configuration must be reviewed for the actual system and neutral.
+- No omission-based compliance claim: separately calculated sign/track/show-window loads and special equipment must still be included. No dwelling, healthcare, hotel, kitchen, EVSE, elevator, welder, mixed-use, energy-code or existing-demand method is automated.
+
+## Tests
+
+Run `node expansion-calculators-tests.mjs` from the repository root. At creation, 186 checks passed: default state contracts, every supported motor table combination, independent numerical anchors, overload/table separation, all EGC boundaries and intermediate settings, Cu/Al GEC thresholds, electrode confirmations, parallel/common/individual bonding, high-area mixed-material rejection, load demand thresholds, office floor ordering, continuous-load handling, noncoincident motor-adjusted comparisons, heating current floor, unrounded handoff, invalid primitives and overflow.
+
+Tests establish implementation behavior within the declared scope. They do not establish final code adoption, equipment suitability or installation compliance.
+
+## Independent review correction: fuse standard ratings
+
+Eaton’s [2023 NEC changes, 240.6(A)](https://www.eaton.com/content/dam/eaton/products/electrical-circuit-protection/fuses/code-updates/bus-ele-br-11318-2023-NEC-code-changes.pdf) distinguishes additional fuse-only 1, 3, 6 and 601 A ratings. Motor fuse selection uses that union; inverse-time breakers retain the ordinary list. Independently reproduced 1.5 hp, 575 V three-phase: 2.4 A table FLC ×175% =4.2 A, next standard time-delay fuse is6 A, not10 A. Overload remains nameplate-derived without standard-rating rounding. Regression added.
