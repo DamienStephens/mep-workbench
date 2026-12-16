@@ -1,3 +1,6 @@
+## v2.15.6: Optional motor overload check
+Selecting motor horsepower and voltage no longer requires nameplate FLA to calculate branch conductors and OCPD. Turn on the separate overload check to enter the actual nameplate amps and calculate an overload trip-current ceiling. This is an optional Workbench calculation, not a waiver of applicable overload protection requirements.
+
 ## v2.15.5: 10 A inverse-time breakers
 The default motor recommendation can now select a 10 A inverse-time breaker when it fits the modeled initial NEC maximum and the preliminary sizing check. Imported chart lookups, fuse recommendations, and calculations for the NEC maximum are unchanged.
 

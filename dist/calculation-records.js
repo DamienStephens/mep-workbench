@@ -1,5 +1,5 @@
 // Local-only, versioned snapshots. Never discard corrupt or full storage silently.
-export const CURRENT_APP_VERSION = '2.15.5';
+export const CURRENT_APP_VERSION = '2.15.6';
 export const RECORDS_KEY = 'mep-workbench-calculations-v1';
 export const MAX_RECORDS = 100;
 export const BACKUP_FORMAT = 'mep-workbench-backup';

@@ -1,4 +1,4 @@
-import { summaryFromSnapshot, engineeringReviewNote, projectKey, MAX_RECORDS, CURRENT_APP_VERSION } from './calculation-records.js?v=2.15.5';
+import { summaryFromSnapshot, engineeringReviewNote, projectKey, MAX_RECORDS, CURRENT_APP_VERSION } from './calculation-records.js?v=2.15.6';
 // A dependency-free PDF 1.4 writer. ASCII output keeps xref byte offsets exact.
 // No network requests, uploaded data, mutable shared buffers or print dialog.
 export function pdfText(value) {

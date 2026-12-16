@@ -9,7 +9,7 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(b)),`${a} !
 let count=0;
 const test=(name,fn)=>{fn();count++;};
 const error=(fn,p,pattern)=>{const o=fn(p);assert.match(o.error,pattern);assert.deepEqual(o.results,[]);assert.ok(o.sources.length);};
-const M=defaults('motor'),G=defaults('grounding'),L=defaults('load');
+const M={...defaults('motor'),overloadEnabled:true,nameplateCurrent:13.5,overloadBasis:'qualified125'},G=defaults('grounding'),L=defaults('load');
 const zeroLoad={...L,area:1,connectedLightingVA:0,receptacleVA:0,otherNoncontinuousVA:0,otherContinuousVA:0,motorVA:0,largestMotorVA:0,heatingVA:0,coolingVA:0,minimumHeatingCircuitAmps:0,occupancy:'retail'};
 
 test('registry default contracts and source URLs',()=>{
@@ -64,6 +64,14 @@ test('small motor OCPD uses device-specific ratings, next size, and exact bounda
   if(ocpdLimit<floor) assert.equal(recommendedOcpd,undefined);
   else assert.ok(recommendedOcpd>=Math.max(floor,conductorAmpacity)-1e-9 && recommendedOcpd<=ocpdLimit);
  }
+});
+test('nameplate FLA is only required for the opt-in overload check',()=>{
+ const on=motor(M),off=motor({...M,overloadEnabled:false,nameplateCurrent:''});
+ assert.ok(!off.error);
+ for(const k of ['flc','recommendedOcpd','ocpdLimit','conductorSize']) assert.equal(off.motorData[k],on.motorData[k]);
+ assert.ok(!Object.hasOwn(off.motorData,'overloadLimit'));
+ assert.ok(!off.results.some(row=>/overload trip|nameplate current/i.test(row.label)));
+ assert.ok(motor({...M,nameplateCurrent:''}).error);
 });
 test('motor ambient and terminal limitations change conductor',()=>{
  assert.equal(motor({...M,terminal:60}).motorData.conductorSize,'12');assert.notEqual(motor({...M,ambient:80}).motorData.conductorSize,motor(M).motorData.conductorSize);assert.ok(!motor({...M,ambient:-10}).error);

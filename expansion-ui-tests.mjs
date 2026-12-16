@@ -18,7 +18,14 @@ open('power');ok(d.querySelector('h1').textContent==='Watts / VA / Amps','old po
 open('saved');ok(d.querySelector('#export-backup'),'JSON backup action');ok(d.querySelector('#import-backup'),'JSON import action');
 
 open('motor');change('phase','1');ok(result().includes('supported exact motor table combination'),'phase change rejects incompatible saved voltage');ok(d.querySelector('#export-pdf').disabled,'invalid disables stale export');change('motorVoltage',230);ok(ui.getSnapshot(),'single phase corrected');
-change('motorVoltage',115);change('hp',1/6);change('nameplateCurrent',4);
+change('motorVoltage',115);change('hp',1/6);
+ok(!d.querySelector('[name="nameplateCurrent"]')&&ui.getSnapshot(),'breaker results do not need nameplate FLA');
+change('overloadEnabled',true);
+ok(d.querySelector('[name="nameplateCurrent"]')&&d.querySelector('#results .error'),'opt-in overload asks for a real nameplate value');
+change('nameplateCurrent',4);
+ok(result().includes('Maximum initial overload trip current'),'explicit nameplate input computes overload');
+change('overloadEnabled',false);
+ok(!d.querySelector('[name="nameplateCurrent"]')&&!result().includes('Maximum initial overload trip current'),'turning overload off hides its field and result');
 ok([...d.querySelectorAll('#results .result-hero .result-kicker')].map(el=>el.textContent).join('|')==='Recommended OCPD|Maximum OCPD|Motor FLA|NEC minimum OCPD','both OCPDs are headlines');
 ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='10A|15A|4.4A|Not fixed','single-phase fractional values visible');
 ok(d.querySelector('#results details.calculation-details').textContent.includes('Minimum motor branch conductor'),'conductor stays in details');

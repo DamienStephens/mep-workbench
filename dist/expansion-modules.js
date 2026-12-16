@@ -1,9 +1,10 @@
-import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.5';
-import { motorProfileVoltageOptions } from './motor-profile.js?v=2.15.5';
+import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.6';
+import { motorProfileVoltageOptions } from './motor-profile.js?v=2.15.6';
 const number=(key,label,value,unit,extra={})=>({key,label,value,unit,type:'number',min:0,step:'any',...extra});
 const select=(key,label,value,options,extra={})=>({key,label,value,type:'select',options,...extra});
 const metals=[['copper','Copper (Cu)'],['aluminum','Aluminum (Al)']];
 const bool=[[false,'Not confirmed'],[true,'Confirmed']];
+const showOverload=s=>Number(s.motorVoltage)!==277&&(s.overloadEnabled===true||s.overloadEnabled==='true');
 const egc=s=>s.mode==='egc';
 const notEgc=s=>s.mode!=='egc';
 export const expansionModules=[
@@ -11,16 +12,17 @@ export const expansionModules=[
   select('phase','Motor phase','3',[['1','Single-phase AC'],['3','Three-phase squirrel-cage induction']],{full:true}),
   select('hp','Motor horsepower',10,motorHpOptions,{hint:'Exact NEC table rows only. Table 430.248 does not list 1/25, 1/8, 2/3 or 1.25 hp; use equipment documentation and the applicable NEC rule for those motors.'}),
   select('motorVoltage','Rated-motor voltage column',460,s=>motorProfileVoltageOptions(s,motorVoltageOptions(s)),{hint:'Use the rated-motor table column. 230 V covers permitted 220–240 V systems; 460 V covers 440–480 V; 575 V covers 550–600 V. 208 V has its own column.'}),
-  number('nameplateCurrent','Actual nameplate full-load current',13.5,'A',{min:0.001,max:10000,full:true,hint:'Required separately for overload protection. Do not substitute the table FLC; read the motor nameplate.'}),
-  select('overloadBasis','Nameplate overload qualification','qualified125',[
-   ['qualified125','Marked SF ≥ 1.15 OR marked rise ≤ 40°C · 125%'],['other115','All other / no qualifying marking · 115%']
-  ],{full:true,hint:'These are maximum initial trip-current percentages for a separate overload device, not necessarily the relay dial setting.'}),
   select('device','Branch short-circuit / ground-fault device','inverse',[
    ['inverse','Inverse-time circuit breaker · 250%'],['timeDelay','Dual-element time-delay fuse · 175%'],['nonTimeDelay','Nontime-delay fuse · 300%']
   ],{full:true,hint:'The initial NEC maximum is separate from the recommended breaker. Starting-related exceptions and instantaneous-trip devices are not modeled.'}),
   select('material','Branch conductor material','copper',metals),
   select('terminal','Lowest equipment termination rating',75,[[60,'60°C'],[75,'75°C · verified equipment']],{hint:'Use the lowest rating for all connected equipment and terminals. Motor marking and listed termination requirements govern.'}),
-  number('ambient','Conductor route ambient',30,'°C',{min:-10,max:80,hint:'90°C-rated THHN/THWN-2, one motor circuit in a raceway, no additional current-carrying conductors. Ambient correction is limited by the selected terminal rating.'})
+  number('ambient','Conductor route ambient',30,'°C',{min:-10,max:80,hint:'90°C-rated THHN/THWN-2, one motor circuit in a raceway, no additional current-carrying conductors. Ambient correction is limited by the selected terminal rating.'}),
+  select('overloadEnabled','Optional: separate overload check',false,[[false,'Off · no nameplate FLA needed'],[true,'On · enter nameplate FLA']],{full:true,when:s=>Number(s.motorVoltage)!==277}),
+  number('nameplateCurrent','Motor nameplate FLA (overload only)','','A',{min:0.001,max:10000,full:true,when:showOverload,hint:'Use the actual motor nameplate amps. This does not change the branch breaker or conductor calculations.'}),
+  select('overloadBasis','Nameplate overload qualification','other115',[
+   ['qualified125','Marked SF ≥ 1.15 OR marked rise ≤ 40°C · 125%'],['other115','All other / no qualifying marking · 115%']
+  ],{full:true,when:showOverload,hint:'Maximum initial trip-current percentage for a separate overload device, not necessarily the relay dial setting.'})
  ],limitations:[
   'Normal-speed, normal-torque, continuous-duty AC motors only. Single-phase: listed rows from 1/6–10 hp, 115/208/230 V. Three-phase squirrel-cage induction: 1/2–100 hp, 208/230/460/575 V. A change of phase can require a new horsepower and voltage choice.',
   'Single conductor per phase, 90°C insulation, 60°C or verified 75°C equipment; one motor circuit per raceway. No VFD inputs, multispeed, wound-rotor/synchronous, hermetic compressors, intermittent duty, fire pumps, motor feeders or parallel sets.',
