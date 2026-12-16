@@ -1,4 +1,4 @@
-import { projectKey, projectNames, defaultCalculationName } from './calculation-records.js?v=2.15.2';
+import { projectKey, projectNames, defaultCalculationName } from './calculation-records.js?v=2.15.3';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let currentDialog=null;
 export function closeRecordDialog(){currentDialog?.close();}

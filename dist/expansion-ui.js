@@ -1,10 +1,12 @@
 // Unpublished v2.15 additions. Legacy engines and saved module IDs remain available.
-import * as calc from './calc.js?v=2.15.2';
-import * as extra from './expansion-calculators.js?v=2.15.2';
-import { expansionModules } from './expansion-modules.js?v=2.15.2';
-import { faultCurrent, faultCurrentSizes } from './fault-current.js?v=2.15.2';
-import { createRecordStore, MAX_BACKUP_BYTES } from './calculation-records.js?v=2.15.2';
-import { downloadProjectPDF } from './pdf-report.js?v=2.15.2';
+import * as calc from './calc.js?v=2.15.3';
+import * as extra from './expansion-calculators.js?v=2.15.3';
+import { getMotorProfile, motorWithProfile } from './motor-profile.js?v=2.15.3';
+export { bindMotorProfile } from './motor-profile.js?v=2.15.3';
+import { expansionModules } from './expansion-modules.js?v=2.15.3';
+import { faultCurrent, faultCurrentSizes } from './fault-current.js?v=2.15.3';
+import { createRecordStore, MAX_BACKUP_BYTES } from './calculation-records.js?v=2.15.3';
+import { downloadProjectPDF } from './pdf-report.js?v=2.15.3';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=(key,label,value,unit,extra={})=>({key,label,value,unit,type:'number',min:0,step:'any',...extra});
 const select=(key,label,value,options,extra={})=>({key,label,value,type:'select',options,...extra});
@@ -27,7 +29,8 @@ export function configureExpansion(modules){
 }
 export function expansionEngine(id,state){
  if(id==='fault')return faultCurrent(state);
- if(['motor','grounding','load'].includes(id))return extra[id](state);
+ if(id==='motor')return motorWithProfile(state,extra.motor(state),getMotorProfile());
+ if(['grounding','load'].includes(id))return extra[id](state);
  if(id==='conductor'&&state.sizingMode==='load')return calc.conductorFromLoad(state);
  if(id==='drop'&&['size','distance'].includes(state.solveFor))return calc.reverseDrop({...state,mode:state.solveFor});
  if(id==='box'&&Array.isArray(state.rows))return calc.boxMixed(state);

@@ -19,13 +19,34 @@ open('saved');ok(d.querySelector('#export-backup'),'JSON backup action');ok(d.qu
 
 open('motor');change('phase','1');ok(result().includes('supported exact motor table combination'),'phase change rejects incompatible saved voltage');ok(d.querySelector('#export-pdf').disabled,'invalid disables stale export');change('motorVoltage',230);ok(ui.getSnapshot(),'single phase corrected');
 change('motorVoltage',115);change('hp',1/6);change('nameplateCurrent',4);
-ok([...d.querySelectorAll('#results .result-hero .result-kicker')].map(el=>el.textContent).join('|')==='Recommended OCPD|Maximum OCPD','both OCPDs are headlines');
-ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='15A|15A','single-phase fractional values visible');
+ok([...d.querySelectorAll('#results .result-hero .result-kicker')].map(el=>el.textContent).join('|')==='Recommended OCPD|Maximum OCPD|Motor FLA|NEC minimum OCPD','both OCPDs are headlines');
+ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='15A|15A|4.4A|Not fixed','single-phase fractional values visible');
 ok(d.querySelector('#results details.calculation-details').textContent.includes('Minimum motor branch conductor'),'conductor stays in details');
 ok([...d.querySelector('[name="hp"]').options].some(o=>o.textContent==='1/6 hp'),'fraction is readable in picker');
 change('motorVoltage',230);
-ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='None|10A','recommendation suppressed below floor; maximum retained');
+ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='None|10A|2.2A|Not fixed','recommendation suppressed below floor; maximum retained');
 ok(result().includes('15 A exceeds the initial limit'),'why there is no recommendation is visible');
+// Synthetic chart data; real user profiles must never be checked in.
+async function importMotor(rows){const input=d.querySelector('#motor-chart-file');Object.defineProperty(input,'files',{value:[{size:60,text:async()=>JSON.stringify({version:1,rows})}]});await input.onchange();}
+change('motorVoltage',115);
+await importMotor([[120,1/6,4.4,12],[277,1/6,1.7,8]]);
+ok(result().includes('12AImported chart'),'chart choice replaces the default floor');
+ok(ui.getSnapshot().result.motorData.ocpdLimit===15,'chart choice does not affect NEC maximum');
+ok(!JSON.stringify(ui.getSnapshot()).includes('[277,'),'whole private profile stays out of calculation snapshots');
+change('motorVoltage',277);
+ok(result().includes('Not modeled')&&result().includes('1.7AImported chart'),'277 V is chart-only with separate FLA');
+ok(!result().includes('Minimum motor branch conductor'),'277 V does not infer NEC conductor sizing');
+change('motorVoltage',115);
+await importMotor([[120,1/6,4.4,22]]);
+ok(result().includes('exceeds the modeled NEC maximum'),'rejects a chart breaker above the code limit');
+await importMotor([[120,1/6,5,12]]);
+ok(result().includes('does not match the NEC table current'),'conflicting FLA blocks the chart recommendation');
+await importMotor([[208,1/6,2.4,9]]);
+ok(result().includes('No matching row'),'a missing chart combination does not get a made-up chart size');
+await importMotor([[208,1/6,2.4,9],[208,1/6,2.4,9]]);
+ok(d.querySelector('#motor-chart-file').parentElement.textContent.includes('duplicate'),'invalid chart cannot replace the prior valid one');
+d.querySelector('#remove-motor-chart').click();
+ok(result().includes('15APreliminary'),'remove restores the generic recommendation');
 open('grounding');change('mode','bonding');change('phaseSize','2000');ok(result().includes('12.5%'),'large bonding does not use GEC cap');change('mode','gec');ok(!result().includes('12.5% area'),'GEC distinct');
 open('box');d.querySelector('#save-calculation').click();d.querySelector('#record-new-project').value='QA Project';d.querySelector('#record-calculation-name').value='Mixed box';d.querySelector('dialog form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));ok(!d.querySelector('dialog'),'save dialog closes');
 open('saved');ok(d.querySelector('[data-record-action="load"]'),'saved record load');ok([...d.querySelectorAll('button')].some(b=>b.textContent==='Project PDF'),'project PDF control');

@@ -1,3 +1,6 @@
+## v2.15.3: Browser-local motor breaker chart
+Motor Circuits displays the motor table FLA, recommended OCPD, initial NEC maximum and the starting-current-based minimum requirement. An optional browser-local JSON chart can supply exact single-phase inverse-time breaker recommendations. The chart is not part of the site, transmitted, or included in Workbench backups. Saved reports may include individual selected values. The file schema is version 1 with rows in the order voltage, horsepower, FLA and breaker amps. Supported chart voltages: 120, 208 and 277 V. At 277 V, the chart is informational: the tool does not infer any NEC current, conductor or maximum rating.
+
 ## v2.15.2: Motor circuits
 - Recommended and maximum initial branch short-circuit/ground-fault OCPD now appear side by side. Conductor sizing remains in Calculation details.
 - The recommendation is a preliminary standard-size candidate at or above 125% of NEC table FLC, with a minimum of 15 A and no higher than the modeled initial NEC ceiling. If that ceiling is below 15 A, the tool displays the ceiling without recommending a device. Check motor starting, equipment markings, and the device trip curve rather than treating it as a final prescription.
