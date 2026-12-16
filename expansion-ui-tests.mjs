@@ -18,6 +18,11 @@ open('power');ok(d.querySelector('h1').textContent==='Watts / VA / Amps','old po
 open('saved');ok(d.querySelector('#export-backup'),'JSON backup action');ok(d.querySelector('#import-backup'),'JSON import action');
 
 open('motor');change('phase','1');ok(result().includes('supported exact motor table combination'),'phase change rejects incompatible saved voltage');ok(d.querySelector('#export-pdf').disabled,'invalid disables stale export');change('motorVoltage',230);ok(ui.getSnapshot(),'single phase corrected');
+change('motorVoltage',115);change('hp',1/6);change('nameplateCurrent',4);
+ok([...d.querySelectorAll('#results .result-hero .result-kicker')].map(el=>el.textContent).join('|')==='Recommended OCPD|Maximum OCPD','both OCPDs are headlines');
+ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='10A|15A','single-phase fractional values visible');
+ok(d.querySelector('#results details.calculation-details').textContent.includes('Minimum motor branch conductor'),'conductor stays in details');
+ok([...d.querySelector('[name="hp"]').options].some(o=>o.textContent==='1/6 hp'),'fraction is readable in picker');
 open('grounding');change('mode','bonding');change('phaseSize','2000');ok(result().includes('12.5%'),'large bonding does not use GEC cap');change('mode','gec');ok(!result().includes('12.5% area'),'GEC distinct');
 open('box');d.querySelector('#save-calculation').click();d.querySelector('#record-new-project').value='QA Project';d.querySelector('#record-calculation-name').value='Mixed box';d.querySelector('dialog form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));ok(!d.querySelector('dialog'),'save dialog closes');
 open('saved');ok(d.querySelector('[data-record-action="load"]'),'saved record load');ok([...d.querySelectorAll('button')].some(b=>b.textContent==='Project PDF'),'project PDF control');

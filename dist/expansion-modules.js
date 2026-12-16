@@ -1,4 +1,4 @@
-import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.0';
+import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.1';
 const number=(key,label,value,unit,extra={})=>({key,label,value,unit,type:'number',min:0,step:'any',...extra});
 const select=(key,label,value,options,extra={})=>({key,label,value,type:'select',options,...extra});
 const metals=[['copper','Copper (Cu)'],['aluminum','Aluminum (Al)']];
@@ -8,7 +8,7 @@ const notEgc=s=>s.mode!=='egc';
 export const expansionModules=[
  {id:'motor',title:'Motor circuits',nav:'Motor circuits',description:'Separate table current, branch conductors, short-circuit protection and nameplate overload protection.',tag:'NEC 430 · SINGLE MOTOR',detail:'Size a bounded continuous-duty motor branch circuit. Table FLC is not motor nameplate FLA, and a branch breaker does not replace overload protection.',fields:[
   select('phase','Motor phase','3',[['1','Single-phase AC'],['3','Three-phase squirrel-cage induction']],{full:true}),
-  select('hp','Motor horsepower',10,motorHpOptions,{hint:'Supported table rows: >1 hp through 10 hp single-phase or 100 hp three-phase. No interpolation.'}),
+  select('hp','Motor horsepower',10,motorHpOptions,{hint:'Exact NEC table rows only. Table 430.248 does not list 1/25, 1/8, 2/3 or 1.25 hp; use equipment documentation and the applicable NEC rule for those motors.'}),
   select('motorVoltage','Rated-motor voltage column',460,motorVoltageOptions,{hint:'Use the rated-motor table column. 230 V covers permitted 220–240 V systems; 460 V covers 440–480 V; 575 V covers 550–600 V. 208 V has its own column.'}),
   number('nameplateCurrent','Actual nameplate full-load current',13.5,'A',{min:0.001,max:10000,full:true,hint:'Required separately for overload protection. Do not substitute the table FLC; read the motor nameplate.'}),
   select('overloadBasis','Nameplate overload qualification','qualified125',[
@@ -21,7 +21,7 @@ export const expansionModules=[
   select('terminal','Lowest equipment termination rating',75,[[60,'60°C'],[75,'75°C · verified equipment']],{hint:'Use the lowest rating for all connected equipment and terminals. Motor marking and listed termination requirements govern.'}),
   number('ambient','Conductor route ambient',30,'°C',{min:-10,max:80,hint:'90°C-rated THHN/THWN-2, one motor circuit in a raceway, no additional current-carrying conductors. Ambient correction is limited by the selected terminal rating.'})
  ],limitations:[
-  'Normal-speed, normal-torque, continuous-duty AC motors above 1 hp only. Single-phase: 1.5–10 hp, 115/208/230 V. Three-phase squirrel-cage induction: 1.5–100 hp, 208/230/460/575 V. A change of phase can require a new horsepower and voltage choice.',
+  'Normal-speed, normal-torque, continuous-duty AC motors only. Single-phase: listed rows from 1/6–10 hp, 115/208/230 V. Three-phase squirrel-cage induction: 1.5–100 hp, 208/230/460/575 V. A change of phase can require a new horsepower and voltage choice.',
   'Single conductor per phase, 90°C insulation, 60°C or verified 75°C equipment; one motor circuit per raceway. No VFD inputs, multispeed, wound-rotor/synchronous, hermetic compressors, intermittent duty, fire pumps, motor feeders or parallel sets.',
   'NEC table current controls branch conductors and initial short-circuit / ground-fault limit. Actual nameplate current controls the separate overload calculation. No overload or OCPD increase for starting difficulty is assumed.',
   'Listed equipment, relay instructions, starting performance, interrupting capacity, available fault current, grounding, voltage drop and raceway fill need independent checks.'

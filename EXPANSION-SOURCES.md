@@ -22,11 +22,14 @@ These are bounded engineering calculations, not a complete NEC implementation or
 
 ### Motor
 
+The additional 1/6, 1/4, 1/3, 1/2, 3/4 and 1 hp entries use the 115, 208 and 230 V columns of [NFPA Table 430.248 as reproduced in the CMP-11 first revision record](https://docinfofiles.nfpa.org/files/AboutTheCodes/70/70_A2025_NEC_P11_FD_FRStatements.pdf), cross-checked against the Eaton table above. No rows are inferred for 1/25, 1/8, 2/3 or 1.25 hp. The preliminary OCPD candidate uses the smallest supported standard rating at or above 125% of table current without exceeding the initial ceiling; 125% is a Workbench convention for the candidate, not an NEC branch OCPD requirement. The candidate is not verified to carry inrush; check the motor starting data and device trip curve.
+
+
 - Exact listed rows only. Single-phase: 1.5–10 hp at 115, 208 or 230 V. Three-phase squirrel-cage induction: 1.5–100 hp at 208, 230, 460 or 575 V. No interpolation, derived FLC or system-voltage ratio shortcut.
 - Normal-speed/torque continuous duty, separate overload protection, one motor circuit per raceway. Conductor ampacity is 125% of table FLC, with 90°C insulation ambient correction constrained by 60°C/75°C termination ampacity. Cu/Al, one conductor per phase; no parallel conductors.
 - Initial inverse-time / dual-element time-delay / nontime-delay ceilings: 250% / 175% / 300% of table FLC, with the permitted next standard rating. These are maxima, not device recommendations. No starting-exception increase.
 - Separate initial overload ceiling uses actual nameplate current at 125% only for the specified nameplate qualification, otherwise 115%. It is not a relay-dial selection.
-- Excludes fractional/1 hp rules, VFDs, hermetic compressor circuits, synchronous/wound-rotor/multispeed motors, fire pumps, intermittent duty, motor feeders, grounding and fill.
+- Separate-device overload under 430.32(B)(1) is modeled for automatically started single-phase motors rated 1 hp or less. Integral protection and nonautomatic-start alternatives are outside the calculation. Excludes VFDs, hermetic compressor circuits, synchronous/wound-rotor/multispeed motors, fire pumps, intermittent duty, motor feeders, grounding and fill.
 
 ### Grounding and bonding
 

@@ -18,7 +18,7 @@ test('registry default contracts and source URLs',()=>{
  for(const s of Object.values(expansionSources))assert.equal(new URL(s.url).protocol,'https:');
 });
 test('10 hp / 460 V: table versus nameplate and standard device ceiling',()=>{
- const o=motor(M);assert.equal(value(o,'NEC table full-load current'),14);assert.equal(value(o,'Required conductor ampacity'),17.5);assert.equal(value(o,'Maximum initial branch OCPD'),35);assert.equal(value(o,'Maximum initial overload trip current'),16.875);assert.equal(o.motorData.conductorSize,'14');
+ const o=motor(M);assert.equal(value(o,'NEC table full-load current'),14);assert.equal(value(o,'Required conductor ampacity'),17.5);assert.equal(value(o,'Recommended OCPD'),20);assert.equal(value(o,'Maximum OCPD'),35);assert.equal(value(o,'Maximum initial overload trip current'),16.875);assert.equal(o.motorData.conductorSize,'14');
  const changed=motor({...M,nameplateCurrent:11});assert.equal(changed.motorData.flc,14);assert.equal(changed.motorData.ocpdLimit,35);assert.equal(changed.motorData.overloadLimit,13.75);
 });
 test('ICC 50 hp 460 V worked example, distinct overload',()=>{
@@ -33,6 +33,29 @@ test('table endpoints and phase-specific options',()=>{
 });
 for(const [phase,t] of Object.entries(motorFLC))for(const row of t.rows)for(let j=0;j<t.voltages.length;j++)test(`supported FLC ${phase}ph ${row[0]}hp ${t.voltages[j]}V`,()=>{
  const o=motor({...M,phase,hp:row[0],motorVoltage:t.voltages[j]});assert.ok(!o.error,o.error);assert.equal(o.motorData.flc,row[j+1]);assert.equal(o.motorData.conductorAmpacity,row[j+1]*1.25);assert.ok(value(o,'Adjusted conductor ampacity')>=o.motorData.conductorAmpacity-1e-6);
+});
+
+test('fractional single-phase NEC 430.248 anchors and phase-specific labels',()=>{
+ const anchors=[[1/6,'1/6 hp',4.4,2.4,2.2],[1/4,'1/4 hp',5.8,3.2,2.9],[1/3,'1/3 hp',7.2,4,3.6],[1/2,'1/2 hp',9.8,5.4,4.9],[3/4,'3/4 hp',13.8,7.6,6.9],[1,'1 hp',16,8.8,8]];
+ assert.deepEqual(motorHpOptions({phase:'1'}).slice(0,6),anchors.map(([hp,label])=>[hp,label]));
+ for(const [hp,,...amps] of anchors) for(const [i,motorVoltage] of [115,208,230].entries()) {
+  const result=motor({...M,phase:'1',hp,motorVoltage});
+  assert.equal(result.motorData.flc,amps[i]);
+  assert.ok(result.steps.some(step=>step.includes('430.32(B)(1)')));
+ }
+ for(const hp of [1/25,1/8,2/3,1.25]) error(motor,{...M,phase:'1',hp,motorVoltage:115},/No interpolation/);
+});
+test('small motor OCPD uses device-specific ratings, next size, and exact boundary',()=>{
+ const one={...M,phase:'1',hp:1/6,motorVoltage:115,nameplateCurrent:4};
+ const breaker=motor(one);
+ assert.equal(value(breaker,'Recommended OCPD'),10);
+ assert.equal(value(breaker,'Maximum OCPD'),15);
+ const fuse=motor({...one,device:'timeDelay',motorVoltage:230});
+ assert.equal(value(fuse,'Recommended OCPD'),3);
+ assert.equal(value(fuse,'Maximum OCPD'),6);
+ const exact=motor({...one,hp:1/3,motorVoltage:208});
+ assert.equal(value(exact,'Recommended OCPD'),10);
+ assert.equal(value(exact,'Maximum OCPD'),10);
 });
 test('motor ambient and terminal limitations change conductor',()=>{
  assert.equal(motor({...M,terminal:60}).motorData.conductorSize,'12');assert.notEqual(motor({...M,ambient:80}).motorData.conductorSize,motor(M).motorData.conductorSize);assert.ok(!motor({...M,ambient:-10}).error);
@@ -80,7 +103,7 @@ test('exact current handoff and suggested arrangements',()=>{const o=load({...ze
 for(const patch of [{area:0},{area:''},{voltage:0},{voltage:1001},{phase:'2'},{occupancy:'hotel'},{motorVA:100,largestMotorVA:101},{motorVA:100,largestMotorVA:0},{otherContinuousVA:-1},{heatingVA:1000,minimumHeatingCircuitAmps:0},{heatingVA:0,minimumHeatingCircuitAmps:1},{hvacMode:'noncoincident',heatingVA:1000,coolingVA:1000,minimumHeatingCircuitAmps:10,noncoincidentConfirmed:false},{area:1e308,otherContinuousVA:1e308}])test(`reject load ${JSON.stringify(patch)}`,()=>error(load,{...L,...patch},/./));
 test('invalid primitives and nonfinite numbers fail safely',()=>{for(const fn of Object.values(engines)){assert.ok(fn(null).error);assert.ok(fn({}).error);}for(const bad of [NaN,Infinity,-Infinity,' ',null,true]){error(motor,{...M,nameplateCurrent:bad},/./);error(grounding,{...G,ocpd:bad},/./);error(load,{...L,area:bad},/./);}});
 test('source/scope text includes current NEC numbering and restrictions',()=>{
- const source=fs.readFileSync('dist/expansion-calculators.js','utf8');assert.match(source,/Table 430\.52\(C\)\(1\)/);assert.match(source,/220\.47/);assert.match(source,/220\.43/);assert.match(source,/250\.102\(C\)\(1\)/);assert.match(source,/mixed-material bonding/);assert.match(source,/not a recommended device/);assert.match(source,/no additional 125%/i);assert.ok(!source.includes('verificationStatus:'));
+ const source=fs.readFileSync('dist/expansion-calculators.js','utf8');assert.match(source,/Table 430\.52\(C\)\(1\)/);assert.match(source,/220\.47/);assert.match(source,/220\.43/);assert.match(source,/250\.102\(C\)\(1\)/);assert.match(source,/mixed-material bonding/);assert.match(source,/preliminary candidate/);assert.match(source,/no additional 125%/i);assert.ok(!source.includes('verificationStatus:'));
 });
 test('fuse-only standard ratings do not incorrectly round a 4.2 A fuse ceiling to 10 A',()=>{const o=motor({...M,hp:1.5,motorVoltage:575,device:'timeDelay',nameplateCurrent:2.3});assert.equal(o.motorData.flc,2.4);assert.equal(o.motorData.ocpdLimit,6);assert.equal(o.motorData.overloadLimit,2.875);assert.equal(motor({...M,hp:1.5,motorVoltage:575,device:'inverse'}).motorData.ocpdLimit,10);});
 test('unknown prototype-name motor phase fails without throwing',()=>{error(motor,{...M,phase:'__proto__'},/supported/)});

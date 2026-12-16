@@ -1,6 +1,6 @@
 // Bounded NEC 2023 engines. See EXPANSION-SOURCES.md for verification and exclusions.
 // Imports reuse the workbench's independently tested ampacity/CM/rating data.
-import { conductors, standardOcpdRatings } from './calc.js?v=2.15.0';
+import { conductors, standardOcpdRatings } from './calc.js?v=2.15.1';
 const nfpa='https://link.nfpa.org/publications/70/2023';
 export const expansionSources=Object.freeze({
  motor:{label:'NEC 2023 Article 430: 430.6, 430.22, 430.32 and Table 430.52(C)(1)',url:`${nfpa}/chapters/4/articles/430`},
@@ -25,9 +25,10 @@ const yes=v=>v===true||v==='true';
 const make=(results,steps,warnings,sources,extra={})=>results.some(r=>typeof r.value==='number'&&!Number.isFinite(r.value))?fail('The calculation exceeds the supported numeric range.',sources):({results,steps,warnings,sources,...extra});
 const motorRefs=[expansionSources.motor,expansionSources.motorTraining,expansionSources.motorRatings,expansionSources.motorTables,expansionSources.motorThree,expansionSources.ampacity];
 // Rows are HP then currents, with NO interpolation or scaling between voltage columns.
-// Continuous-duty, normal-speed/normal-torque motors >1 hp only.
+// Continuous-duty, normal-speed/normal-torque motors in the exact listed rows.
 export const motorFLC=Object.freeze({
  '1':{voltages:[115,208,230],rows:[
+ [1/6,4.4,2.4,2.2],[1/4,5.8,3.2,2.9],[1/3,7.2,4.0,3.6],[1/2,9.8,5.4,4.9],[3/4,13.8,7.6,6.9],[1,16,8.8,8],
  [1.5,20,11,10],[2,24,13.2,12],[3,34,18.7,17],[5,56,30.8,28],[7.5,80,44,40],[10,100,55,50]
  ]},
  '3':{voltages:[208,230,460,575],rows:[
@@ -37,14 +38,16 @@ export const motorFLC=Object.freeze({
  [60,169,154,77,62],[75,211,192,96,77],[100,273,248,124,99]
  ]}
 });
-export const motorHpOptions=s=>(motorFLC[String(s?.phase)]?.rows??[]).map(r=>[r[0],`${r[0]} hp`]);
+const fractionalMotorHp=new Map([[1/6,'1/6'],[1/4,'1/4'],[1/3,'1/3'],[1/2,'1/2'],[3/4,'3/4']]);
+const motorHpLabel=hp=>fractionalMotorHp.get(hp)??String(hp);
+export const motorHpOptions=s=>(motorFLC[String(s?.phase)]?.rows??[]).map(r=>[r[0],`${motorHpLabel(r[0])} hp`]);
 export const motorVoltageOptions=s=>(motorFLC[String(s?.phase)]?.voltages??[]).map(v=>[v,`${v} V table column`]);
 const motorDevices={inverse:{label:'Inverse-time circuit breaker',multiplier:2.5},timeDelay:{label:'Dual-element time-delay fuse',multiplier:1.75},nonTimeDelay:{label:'Nontime-delay fuse',multiplier:3}};
 const ambientFactor=t=>t<=10?1.15:t<=15?1.12:t<=20?1.08:t<=25?1.04:t<=30?1:t<=35?.96:t<=40?.91:t<=45?.87:t<=50?.82:t<=55?.76:t<=60?.71:t<=65?.65:t<=70?.58:t<=75?.5:.41;
 export function motor(p){
  if(!nums(p,['hp','motorVoltage','nameplateCurrent','terminal','ambient']))return fail('Enter finite horsepower, table voltage, nameplate current, terminal rating and ambient temperature.',motorRefs);
  const phase=String(p.phase),table=Object.hasOwn(motorFLC,phase)?motorFLC[phase]:null,hp=Number(p.hp),voltage=Number(p.motorVoltage),row=table?.rows.find(r=>r[0]===hp),column=table?.voltages.indexOf(voltage);
- if(!table||!row||column<0)return fail('Choose a supported exact motor table combination: single-phase 1.5–10 hp at 115/208/230 V, or three-phase induction 1.5–100 hp at 208/230/460/575 V. No interpolation.',motorRefs);
+ if(!table||!row||column<0)return fail('Choose a supported exact motor table combination: listed single-phase rows from 1/6–10 hp at 115/208/230 V, or three-phase induction 1.5–100 hp at 208/230/460/575 V. No interpolation.',motorRefs);
  if(!Object.hasOwn(motorDevices,p.device))return fail('Select an inverse-time breaker, dual-element time-delay fuse, or nontime-delay fuse.',motorRefs);
  if(!['qualified125','other115'].includes(p.overloadBasis))return fail('Select the verified nameplate service-factor / temperature-rise qualification for overload protection.',motorRefs);
  const nameplate=Number(p.nameplateCurrent),terminal=Number(p.terminal),ambient=Number(p.ambient),material=p.material;
@@ -54,32 +57,37 @@ export function motor(p){
  const selected=conductors.find(w=>Number.isFinite(w[prefix+terminal])&&Math.min(w[prefix+'90']*factor,w[prefix+terminal])>=minimum);
  if(!selected)return fail('No single supported conductor through 750 kcmil meets the motor ampacity at this ambient. Parallel-motor conductors are outside this tool.',motorRefs);
  const deviceRatings=p.device==='inverse'?standardOcpdRatings:[...new Set([...standardOcpdRatings,1,3,6,601])].sort((a,b)=>a-b);
- const rawOcpd=flc*device.multiplier,ocpd=deviceRatings.find(a=>a>=rawOcpd),overloadFactor=p.overloadBasis==='qualified125'?1.25:1.15,overload=nameplate*overloadFactor;
+ const rawOcpd=fmt(flc*device.multiplier),ocpd=deviceRatings.find(a=>a>=rawOcpd),overloadFactor=p.overloadBasis==='qualified125'?1.25:1.15,overload=nameplate*overloadFactor;
  if(!ocpd)return fail('The initial OCPD limit exceeds the modeled standard ratings.',motorRefs);
+ // A starting point to check against the time-current curve, not an NEC requirement.
+ const recommendedOcpd=deviceRatings.find(a=>a>=fmt(minimum)&&a<=ocpd);
  const allowed=Math.min(selected[prefix+'90']*factor,selected[prefix+terminal]);
  return make([
+ {label:'Recommended OCPD',value:recommendedOcpd??'Verify device',...(recommendedOcpd?{unit:'A'}:{})},
+ {label:'Maximum OCPD',value:ocpd,unit:'A'},
  {label:'Minimum motor branch conductor',value:`${wire(selected.size)} ${material==='copper'?'Cu':'Al'}`},
  {label:'NEC table full-load current',value:flc,unit:'A'},
  {label:'Required conductor ampacity',value:fmt(minimum),unit:'A'},
  {label:'Adjusted conductor ampacity',value:fmt(allowed),unit:'A'},
- {label:'Maximum initial branch OCPD',value:ocpd,unit:'A'},
  {label:'Maximum initial overload trip current',value:fmt(overload),unit:'A'},
  {label:'Motor nameplate current',value:nameplate,unit:'A'},
  {label:'OCPD table percentage',value:device.multiplier*100,unit:'%'},
  {label:'Overload percentage',value:overloadFactor*100,unit:'%'},
  {label:'Conductor ambient factor',value:factor}
  ],[
- `Table ${phase==='1'?'430.248':'430.250'}: ${hp} hp, ${voltage} V motor column, ${phase}-phase = ${flc} A. Table current determines this branch conductor and short-circuit / ground-fault limit, not nameplate current.`,
+ `Table ${phase==='1'?'430.248':'430.250'}: ${motorHpLabel(hp)} hp, ${voltage} V motor column, ${phase}-phase = ${flc} A. Table current determines this branch conductor and short-circuit / ground-fault limit, not nameplate current.`,
  `430.22: required conductor ampacity = ${flc} × 1.25 = ${fmt(minimum)} A. One motor circuit per raceway, ${phase==='1'?2:3} current-carrying conductors; no bundling adjustment.`,
  `${wire(selected.size)} ${material}: min(90°C ampacity ${selected[prefix+'90']} × ambient factor ${factor}, ${terminal}°C termination ampacity ${selected[prefix+terminal]}) = ${fmt(allowed)} A. Small-conductor general-circuit OCPD caps are not substituted for Article 430 motor protection.`,
  `Table 430.52(C)(1), ${device.label}: ${flc} × ${device.multiplier} = ${fmt(rawOcpd)} A.${ocpd>rawOcpd?` Next standard rating ${ocpd} A is the modeled ceiling under 430.52(C)(1)(a).`:` This is a standard ${ocpd} A rating.`}`,
- `430.32(A)(1): ${nameplate} A nameplate × ${overloadFactor} = ${fmt(overload)} A maximum initial separate overload trip current. ${overloadFactor===1.25?'Requires marked service factor at least 1.15 OR marked temperature rise no more than 40°C.':'All other modeled motors use 115%.'}`
+ `Recommended OCPD (preliminary): smallest modeled standard ${device.label.toLowerCase()} at or above 125% of table FLC, without exceeding the initial maximum. ${recommendedOcpd?`Candidate: ${recommendedOcpd} A. `:'No supported candidate. '}This is a Workbench sizing convention, not an NEC threshold. Check starting current and the device trip curve.`,
+ `${hp<=1?'430.32(B)(1), when a separate device is used for a motor that starts automatically':'430.32(A)(1)'}: ${nameplate} A nameplate × ${overloadFactor} = ${fmt(overload)} A maximum initial separate overload trip current. ${overloadFactor===1.25?'Requires marked service factor at least 1.15 OR marked temperature rise no more than 40°C.':'All other modeled motors use 115%.'}`
  ],[
- 'OCPD output is an initial maximum, not a recommended device. It does not provide overload protection. Verify starting current, manufacturer listing, device coordination, available fault current and interrupting rating; starting-related increases are not modeled.',
+ 'Recommended OCPD is a preliminary candidate. Verify motor starting against the device trip curve, equipment markings, coordination and interrupting rating. Maximum OCPD is the initial NEC table limit with standard-size rounding where permitted; starting-related increases are not modeled.',
  'Overload output is a trip-current ceiling, not necessarily a relay dial setting. Follow the listed starter/relay manufacturer’s selection and ambient-compensation instructions. No 430.32(C) restart/starting allowance is applied.',
- 'Only continuous-duty, normal-speed/normal-torque AC motors above 1 hp, single-phase or three-phase squirrel-cage induction, are modeled. VFD input circuits, wound-rotor/synchronous motors, hermetic compressors, multispeed, intermittent-duty, fire pumps and motor feeders are excluded.',
+ ...(hp<=1?['For motors at or below 1 hp, the displayed overload value only applies to the separate-device case. Review 430.32(B) and (D) for integral protection or nonautomatic starting, and confirm equipment markings.']:[]),
+ 'Only listed rows for continuous-duty, normal-speed/normal-torque AC motors are modeled. VFD inputs, nameplate-based equipment exceptions, wound-rotor/synchronous motors, hermetic compressors, multispeed, intermittent-duty, fire pumps and motor feeders are excluded.',
  'Motor voltage is the NEC rated-motor table column, not a general system-voltage conversion: use 230 V for the permitted 220–240 V range, 460 V for 440–480 V, and 575 V for 550–600 V. Verify actual motor rating. Grounding, fill and voltage drop remain separate.'
- ],motorRefs,{motorData:{flc,conductorAmpacity:minimum,ocpdLimit:ocpd,overloadLimit:overload,conductorSize:selected.size}});
+ ],motorRefs,{motorData:{flc,conductorAmpacity:minimum,recommendedOcpd,ocpdLimit:ocpd,overloadLimit:overload,conductorSize:selected.size}});
 }
 
 export const groundingSizes=[...conductors.map(({size,cm})=>({size,cm})),...[800,900,1000,1100,1250,1500,1750,2000].map(n=>({size:String(n),cm:n*1000}))];
