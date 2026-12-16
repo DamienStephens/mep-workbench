@@ -1,6 +1,6 @@
 // Bounded NEC 2023 engines. See EXPANSION-SOURCES.md for verification and exclusions.
 // Imports reuse the workbench's independently tested ampacity/CM/rating data.
-import { conductors, standardOcpdRatings } from './calc.js?v=2.15.1';
+import { conductors, standardOcpdRatings } from './calc.js?v=2.15.2';
 const nfpa='https://link.nfpa.org/publications/70/2023';
 export const expansionSources=Object.freeze({
  motor:{label:'NEC 2023 Article 430: 430.6, 430.22, 430.32 and Table 430.52(C)(1)',url:`${nfpa}/chapters/4/articles/430`},
@@ -60,10 +60,11 @@ export function motor(p){
  const rawOcpd=fmt(flc*device.multiplier),ocpd=deviceRatings.find(a=>a>=rawOcpd),overloadFactor=p.overloadBasis==='qualified125'?1.25:1.15,overload=nameplate*overloadFactor;
  if(!ocpd)return fail('The initial OCPD limit exceeds the modeled standard ratings.',motorRefs);
  // A starting point to check against the time-current curve, not an NEC requirement.
- const recommendedOcpd=deviceRatings.find(a=>a>=fmt(minimum)&&a<=ocpd);
+ const recommendationFloor=15;
+ const recommendedOcpd=deviceRatings.find(a=>a>=Math.max(recommendationFloor,fmt(minimum))&&a<=ocpd);
  const allowed=Math.min(selected[prefix+'90']*factor,selected[prefix+terminal]);
  return make([
- {label:'Recommended OCPD',value:recommendedOcpd??'Verify device',...(recommendedOcpd?{unit:'A'}:{})},
+ {label:'Recommended OCPD',value:recommendedOcpd??'None',...(recommendedOcpd?{unit:'A'}:{statusText:'15 A exceeds the initial limit'})},
  {label:'Maximum OCPD',value:ocpd,unit:'A'},
  {label:'Minimum motor branch conductor',value:`${wire(selected.size)} ${material==='copper'?'Cu':'Al'}`},
  {label:'NEC table full-load current',value:flc,unit:'A'},
@@ -79,7 +80,7 @@ export function motor(p){
  `430.22: required conductor ampacity = ${flc} × 1.25 = ${fmt(minimum)} A. One motor circuit per raceway, ${phase==='1'?2:3} current-carrying conductors; no bundling adjustment.`,
  `${wire(selected.size)} ${material}: min(90°C ampacity ${selected[prefix+'90']} × ambient factor ${factor}, ${terminal}°C termination ampacity ${selected[prefix+terminal]}) = ${fmt(allowed)} A. Small-conductor general-circuit OCPD caps are not substituted for Article 430 motor protection.`,
  `Table 430.52(C)(1), ${device.label}: ${flc} × ${device.multiplier} = ${fmt(rawOcpd)} A.${ocpd>rawOcpd?` Next standard rating ${ocpd} A is the modeled ceiling under 430.52(C)(1)(a).`:` This is a standard ${ocpd} A rating.`}`,
- `Recommended OCPD (preliminary): smallest modeled standard ${device.label.toLowerCase()} at or above 125% of table FLC, without exceeding the initial maximum. ${recommendedOcpd?`Candidate: ${recommendedOcpd} A. `:'No supported candidate. '}This is a Workbench sizing convention, not an NEC threshold. Check starting current and the device trip curve.`,
+ `Recommended OCPD (preliminary): smallest modeled standard ${device.label.toLowerCase()} at or above 125% of table FLC and at least 15 A, without exceeding the initial maximum. ${recommendedOcpd?`Candidate: ${recommendedOcpd} A. `:'No recommendation: 15 A exceeds the modeled initial maximum. '}This is a Workbench sizing convention, not an NEC threshold. Check starting current and the device trip curve.`,
  `${hp<=1?'430.32(B)(1), when a separate device is used for a motor that starts automatically':'430.32(A)(1)'}: ${nameplate} A nameplate × ${overloadFactor} = ${fmt(overload)} A maximum initial separate overload trip current. ${overloadFactor===1.25?'Requires marked service factor at least 1.15 OR marked temperature rise no more than 40°C.':'All other modeled motors use 115%.'}`
  ],[
  'Recommended OCPD is a preliminary candidate. Verify motor starting against the device trip curve, equipment markings, coordination and interrupting rating. Maximum OCPD is the initial NEC table limit with standard-size rounding where permitted; starting-related increases are not modeled.',

@@ -1,6 +1,6 @@
-## v2.15.1: Motor circuits
+## v2.15.2: Motor circuits
 - Recommended and maximum initial branch short-circuit/ground-fault OCPD now appear side by side. Conductor sizing remains in Calculation details.
-- The recommendation is a preliminary standard-size candidate at or above 125% of NEC table FLC and no higher than the modeled initial NEC ceiling. Check motor starting, equipment markings, and the device trip curve rather than treating it as a final prescription.
+- The recommendation is a preliminary standard-size candidate at or above 125% of NEC table FLC, with a minimum of 15 A and no higher than the modeled initial NEC ceiling. If that ceiling is below 15 A, the tool displays the ceiling without recommending a device. Check motor starting, equipment markings, and the device trip curve rather than treating it as a final prescription.
 - Single-phase options now include the exact Table 430.248 rows from 1/6 hp through 1 hp (1/6, 1/4, 1/3, 1/2, 3/4 and 1 hp). No FLC is inferred for unlisted horsepower. Three-phase options and covered voltage columns are unchanged.
 
 > v2.15 release: see [RELEASE-2.15.md](RELEASE-2.15.md) for the new tools, scope limits, local preview and verification status. Publication was authorized on October 24, 2026.

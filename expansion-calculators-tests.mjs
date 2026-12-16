@@ -48,14 +48,21 @@ test('fractional single-phase NEC 430.248 anchors and phase-specific labels',()=
 test('small motor OCPD uses device-specific ratings, next size, and exact boundary',()=>{
  const one={...M,phase:'1',hp:1/6,motorVoltage:115,nameplateCurrent:4};
  const breaker=motor(one);
- assert.equal(value(breaker,'Recommended OCPD'),10);
+ assert.equal(value(breaker,'Recommended OCPD'),15);
  assert.equal(value(breaker,'Maximum OCPD'),15);
  const fuse=motor({...one,device:'timeDelay',motorVoltage:230});
- assert.equal(value(fuse,'Recommended OCPD'),3);
+ assert.equal(value(fuse,'Recommended OCPD'),'None');
  assert.equal(value(fuse,'Maximum OCPD'),6);
  const exact=motor({...one,hp:1/3,motorVoltage:208});
- assert.equal(value(exact,'Recommended OCPD'),10);
+ assert.equal(value(exact,'Recommended OCPD'),'None');
  assert.equal(value(exact,'Maximum OCPD'),10);
+ for(const [phase,table] of Object.entries(motorFLC)) for(const [hp] of table.rows) for(const motorVoltage of table.voltages) for(const device of ['inverse','timeDelay','nonTimeDelay']){
+  const result=motor({...M,phase,hp,motorVoltage,device});
+  assert.ok(!result.error,result.error);
+  const {recommendedOcpd,ocpdLimit,conductorAmpacity}=result.motorData;
+  if(ocpdLimit<15) assert.equal(recommendedOcpd,undefined);
+  else assert.ok(recommendedOcpd>=Math.max(15,conductorAmpacity)-1e-9 && recommendedOcpd<=ocpdLimit);
+ }
 });
 test('motor ambient and terminal limitations change conductor',()=>{
  assert.equal(motor({...M,terminal:60}).motorData.conductorSize,'12');assert.notEqual(motor({...M,ambient:80}).motorData.conductorSize,motor(M).motorData.conductorSize);assert.ok(!motor({...M,ambient:-10}).error);

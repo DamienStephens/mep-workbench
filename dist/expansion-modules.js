@@ -1,4 +1,4 @@
-import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.1';
+import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.2';
 const number=(key,label,value,unit,extra={})=>({key,label,value,unit,type:'number',min:0,step:'any',...extra});
 const select=(key,label,value,options,extra={})=>({key,label,value,type:'select',options,...extra});
 const metals=[['copper','Copper (Cu)'],['aluminum','Aluminum (Al)']];
