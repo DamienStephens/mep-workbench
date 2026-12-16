@@ -1,6 +1,6 @@
 // Bounded NEC 2023 engines. See EXPANSION-SOURCES.md for verification and exclusions.
 // Imports reuse the workbench's independently tested ampacity/CM/rating data.
-import { conductors, standardOcpdRatings } from './calc.js?v=2.15.6';
+import { conductors, standardOcpdRatings } from './calc.js?v=2.15.7';
 const nfpa='https://link.nfpa.org/publications/70/2023';
 export const expansionSources=Object.freeze({
  motor:{label:'NEC 2023 Article 430: 430.6, 430.22, 430.32 and Table 430.52(C)(1)',url:`${nfpa}/chapters/4/articles/430`},

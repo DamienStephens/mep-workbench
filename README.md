@@ -1,3 +1,6 @@
+## v2.15.7: Built-in motor breaker tables
+Motor Circuits uses exact single- and three-phase inverse-time breaker table lookups without an import. Inverse-time breaker selections outside table voltage columns retain the generic preliminary model; missing horsepower at a covered voltage has no table recommendation. NEC limits are calculated independently. The single-phase 277 V column is table-only.
+
 ## v2.15.6: Optional motor overload check
 Selecting motor horsepower and voltage no longer requires nameplate FLA to calculate branch conductors and OCPD. Turn on the separate overload check to enter the actual nameplate amps and calculate an overload trip-current ceiling. This is an optional Workbench calculation, not a waiver of applicable overload protection requirements.
 
