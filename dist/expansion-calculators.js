@@ -1,6 +1,6 @@
 // Bounded NEC 2023 engines. See EXPANSION-SOURCES.md for verification and exclusions.
 // Imports reuse the workbench's independently tested ampacity/CM/rating data.
-import { conductors, standardOcpdRatings } from './calc.js?v=2.15.3';
+import { conductors, standardOcpdRatings } from './calc.js?v=2.15.4';
 const nfpa='https://link.nfpa.org/publications/70/2023';
 export const expansionSources=Object.freeze({
  motor:{label:'NEC 2023 Article 430: 430.6, 430.22, 430.32 and Table 430.52(C)(1)',url:`${nfpa}/chapters/4/articles/430`},
@@ -32,6 +32,7 @@ export const motorFLC=Object.freeze({
  [1.5,20,11,10],[2,24,13.2,12],[3,34,18.7,17],[5,56,30.8,28],[7.5,80,44,40],[10,100,55,50]
  ]},
  '3':{voltages:[208,230,460,575],rows:[
+ [1/2,2.4,2.2,1.1,.9],[3/4,3.5,3.2,1.6,1.3],[1,4.6,4.2,2.1,1.7],
  [1.5,6.6,6,3,2.4],[2,7.5,6.8,3.4,2.7],[3,10.6,9.6,4.8,3.9],[5,16.7,15.2,7.6,6.1],
  [7.5,24.2,22,11,9],[10,30.8,28,14,11],[15,46.2,42,21,17],[20,59.4,54,27,22],
  [25,74.8,68,34,27],[30,88,80,40,32],[40,114,104,52,41],[50,143,130,65,52],
@@ -47,7 +48,7 @@ const ambientFactor=t=>t<=10?1.15:t<=15?1.12:t<=20?1.08:t<=25?1.04:t<=30?1:t<=35
 export function motor(p){
  if(!nums(p,['hp','motorVoltage','nameplateCurrent','terminal','ambient']))return fail('Enter finite horsepower, table voltage, nameplate current, terminal rating and ambient temperature.',motorRefs);
  const phase=String(p.phase),table=Object.hasOwn(motorFLC,phase)?motorFLC[phase]:null,hp=Number(p.hp),voltage=Number(p.motorVoltage),row=table?.rows.find(r=>r[0]===hp),column=table?.voltages.indexOf(voltage);
- if(!table||!row||column<0)return fail('Choose a supported exact motor table combination: listed single-phase rows from 1/6–10 hp at 115/208/230 V, or three-phase induction 1.5–100 hp at 208/230/460/575 V. No interpolation.',motorRefs);
+ if(!table||!row||column<0)return fail('Choose a supported exact motor table combination: listed single-phase rows from 1/6–10 hp at 115/208/230 V, or three-phase induction 1/2–100 hp at 208/230/460/575 V. No interpolation.',motorRefs);
  if(!Object.hasOwn(motorDevices,p.device))return fail('Select an inverse-time breaker, dual-element time-delay fuse, or nontime-delay fuse.',motorRefs);
  if(!['qualified125','other115'].includes(p.overloadBasis))return fail('Select the verified nameplate service-factor / temperature-rise qualification for overload protection.',motorRefs);
  const nameplate=Number(p.nameplateCurrent),terminal=Number(p.terminal),ambient=Number(p.ambient),material=p.material;

@@ -1,6 +1,6 @@
 // This module contains no profile data. Imported rows stay in browser storage.
 const storageKey='mep-workbench-motor-profile-v1';
-const profileVoltages=[120,208,277];
+const profileVoltages={1:[120,208,277],3:[208,240,480]};
 const maxLength=16000;
 const validNumber=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
 
@@ -8,32 +8,36 @@ export function parseMotorProfile(raw){
  if(typeof raw!=='string'||raw.length>maxLength)throw Error('Choose a motor chart JSON file smaller than 16 KB.');
  let input;
  try{input=JSON.parse(raw)}catch{throw Error('This file is not valid JSON.')}
- if(input?.version!==1||!Array.isArray(input.rows)||!input.rows.length||input.rows.length>150)throw Error('Choose a version 1 motor chart with 1–150 rows.');
+ if(![1,2].includes(input?.version)||!Array.isArray(input.rows)||!input.rows.length||input.rows.length>150)throw Error('Choose a version 1 or 2 motor chart with 1–150 rows.');
  const keys=new Set();
  const rows=input.rows.map(row=>{
-  if(!Array.isArray(row)||row.length!==4)throw Error('Each row needs voltage, horsepower, FLA and breaker amps.');
-  const [volts,hp,fla,breaker]=row;
-  if(!profileVoltages.includes(volts)||!validNumber(hp,.001,100)||!validNumber(fla,.01,1000)||!validNumber(breaker,1,4000))throw Error('Check the chart voltage, horsepower, FLA and breaker rating.');
-  const key=volts+'/'+hp;if(keys.has(key))throw Error('The chart has duplicate voltage and horsepower rows.');keys.add(key);
-  return [volts,hp,fla,breaker];
+  if(!Array.isArray(row)||row.length!==(input.version===1?4:5))throw Error('Each row needs phase, voltage, horsepower, FLA and breaker amps (version 1 assumes single-phase).');
+  const [phase,volts,hp,fla,breaker]=input.version===1?[1,...row]:row;
+  if(![1,3].includes(phase)||!profileVoltages[phase].includes(volts)||!validNumber(hp,.001,100)||!validNumber(fla,.01,1000)||!validNumber(breaker,1,4000))throw Error('Check the chart voltage, horsepower, FLA and breaker rating.');
+  const key=phase+'/'+volts+'/'+hp;if(keys.has(key))throw Error('The chart has duplicate voltage and horsepower rows.');keys.add(key);
+  return [phase,volts,hp,fla,breaker];
  });
- return {version:1,rows};
+ return {version:2,rows};
 }
 export function getMotorProfile(){
  try{const raw=globalThis.localStorage.getItem(storageKey);return raw?parseMotorProfile(raw):null}catch{return null}
 }
 export function motorProfileVoltageOptions(state,base){
- const profile=String(state?.phase)==='1'&&state.device==='inverse'?getMotorProfile():null;
- if(!profile)return base;
- const options=base.map(([v,label])=>[v,v===115?'120 V system · 115 V NEC column':label]);
- return profile.rows.some(row=>row[0]===277)?[...options,[277,'277 V · imported chart only']]:options;
+ const phase=Number(state?.phase),profile=state?.device==='inverse'?getMotorProfile():null;
+ if(!profile?.rows.some(row=>row[0]===phase))return base;
+ const systemLabels=phase===1?{115:120}:{230:240,460:480};
+ const options=base.map(([v,label])=>[v,systemLabels[v]?systemLabels[v]+' V system · '+v+' V NEC column':label]);
+ return phase===1&&profile.rows.some(row=>row[0]===1&&row[1]===277)?[...options,[277,'277 V · imported chart only']]:options;
 }
 const minimumRow=()=>({label:'NEC minimum OCPD',value:'Not fixed',statusText:'Must carry motor starting current'});
 const review='Verify motor starting, equipment markings, interrupting rating and that the specified breaker rating or setting is available.';
 export function motorWithProfile(state,result,profile){
- const voltage=Number(state?.motorVoltage),hp=Number(state?.hp);
- const applicable=profile&&String(state.phase)==='1'&&state.device==='inverse'&&[115,120,208,277].includes(voltage);
- const row=applicable?profile.rows.find(r=>r[0]===(voltage===115?120:voltage)&&r[1]===hp):null;
+ const voltage=Number(state?.motorVoltage),hp=Number(state?.hp),phase=Number(state?.phase);
+ const chartVoltage=(phase===1?{115:120}:{230:240,460:480})[voltage]??voltage;
+ const applicable=state?.device==='inverse'&&profileVoltages[phase]?.includes(chartVoltage)&&profile?.rows.some(r=>r[0]===phase);
+ const match=applicable?profile.rows.find(r=>r[0]===phase&&r[1]===chartVoltage&&r[2]===hp):null;
+ const row=match?.slice(1);
+
  if(voltage===277&&applicable){
   if(!row)return {...result,error:'No imported 277 V chart row for this horsepower.'};
   return {results:[
@@ -66,7 +70,7 @@ export function motorWithProfile(state,result,profile){
 export function bindMotorProfile(form,refresh){
  const profile=getMotorProfile();
  const panel=document.createElement('details');panel.className='input-guidance';
- panel.innerHTML='<summary>Breaker chart · '+(profile?'loaded':'optional')+'</summary><p class="scope-note">Import a JSON chart for single-phase inverse-time breakers. The chart stays in this browser. Saved reports can include the selected row.</p><label for="motor-chart-file">Import breaker chart</label> <input id="motor-chart-file" type="file" accept=".json,application/json"> '+(profile?'<button id="remove-motor-chart" class="button" type="button">Remove chart</button>':'')+'<p role="status"></p>';
+ panel.innerHTML='<summary>Breaker chart · '+(profile?'loaded':'optional')+'</summary><p class="scope-note">Import a JSON chart for single- and three-phase inverse-time breakers. The chart stays in this browser. Saved reports can include the selected row.</p><label for="motor-chart-file">Import breaker chart</label> <input id="motor-chart-file" type="file" accept=".json,application/json"> '+(profile?'<button id="remove-motor-chart" class="button" type="button">Remove chart</button>':'')+'<p role="status"></p>';
  form.before(panel);
  const input=panel.querySelector('input'),status=panel.querySelector('[role=status]');
  input.onchange=async ()=>{

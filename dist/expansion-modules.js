@@ -1,5 +1,5 @@
-import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.3';
-import { motorProfileVoltageOptions } from './motor-profile.js?v=2.15.3';
+import { motorHpOptions, motorVoltageOptions, groundingSizeOptions, commercialOccupancies } from './expansion-calculators.js?v=2.15.4';
+import { motorProfileVoltageOptions } from './motor-profile.js?v=2.15.4';
 const number=(key,label,value,unit,extra={})=>({key,label,value,unit,type:'number',min:0,step:'any',...extra});
 const select=(key,label,value,options,extra={})=>({key,label,value,type:'select',options,...extra});
 const metals=[['copper','Copper (Cu)'],['aluminum','Aluminum (Al)']];
@@ -22,7 +22,7 @@ export const expansionModules=[
   select('terminal','Lowest equipment termination rating',75,[[60,'60°C'],[75,'75°C · verified equipment']],{hint:'Use the lowest rating for all connected equipment and terminals. Motor marking and listed termination requirements govern.'}),
   number('ambient','Conductor route ambient',30,'°C',{min:-10,max:80,hint:'90°C-rated THHN/THWN-2, one motor circuit in a raceway, no additional current-carrying conductors. Ambient correction is limited by the selected terminal rating.'})
  ],limitations:[
-  'Normal-speed, normal-torque, continuous-duty AC motors only. Single-phase: listed rows from 1/6–10 hp, 115/208/230 V. Three-phase squirrel-cage induction: 1.5–100 hp, 208/230/460/575 V. A change of phase can require a new horsepower and voltage choice.',
+  'Normal-speed, normal-torque, continuous-duty AC motors only. Single-phase: listed rows from 1/6–10 hp, 115/208/230 V. Three-phase squirrel-cage induction: 1/2–100 hp, 208/230/460/575 V. A change of phase can require a new horsepower and voltage choice.',
   'Single conductor per phase, 90°C insulation, 60°C or verified 75°C equipment; one motor circuit per raceway. No VFD inputs, multispeed, wound-rotor/synchronous, hermetic compressors, intermittent duty, fire pumps, motor feeders or parallel sets.',
   'NEC table current controls branch conductors and initial short-circuit / ground-fault limit. Actual nameplate current controls the separate overload calculation. No overload or OCPD increase for starting difficulty is assumed.',
   'Listed equipment, relay instructions, starting performance, interrupting capacity, available fault current, grounding, voltage drop and raceway fill need independent checks.'

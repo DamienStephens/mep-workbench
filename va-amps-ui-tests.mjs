@@ -77,7 +77,7 @@ for(const [mode,label,valueLabel,unit,hero] of modes)for(const phase of [1,3])aw
  assert.equal(snapshot.inputRows.find(r=>r.label==='Conversion').value,label);
  assert.equal(snapshot.inputRows.find(r=>r.label===`${valueLabel} (${unit})`).value,String(input.value));
  assert.match(h.nodes['#results'].innerHTML,new RegExp(`<div class="result-kicker">${hero}</div>`));
- assert.equal(snapshot.moduleId,'amps');assert.equal(snapshot.moduleTitle,title);assert.equal(snapshot.appVersion,'2.15.3');
+ assert.equal(snapshot.moduleId,'amps');assert.equal(snapshot.moduleTitle,title);assert.equal(snapshot.appVersion,'2.15.4');
  assert.deepEqual(snapshot.result,calc.amps(snapshot.inputs));
  await h.nodes['#copy-summary'].onclick();assert.equal(h.copied.length,1);assert.equal(h.copied[0],copySummaryFromSnapshot(snapshot));
  assert.ok(h.copied[0].includes(`Current: ${current.displayValue} A`));
@@ -85,7 +85,7 @@ for(const [mode,label,valueLabel,unit,hero] of modes)for(const phase of [1,3])aw
  h.nodes['#export-pdf'].onclick();assert.equal(h.pdfs.length,1);assert.deepEqual(h.pdfs[0],snapshot);
  const report=summaryFromSnapshot(snapshot),pdf=pdfText(h.pdfs[0]);
  assert.ok(report.includes(`Current: ${current.displayValue} A`));assert.ok(pdf.includes(`Current: ${current.displayValue} A`));
- assert.match(pdf,/Watts \/ VA \/ Amps/);assert.match(pdf,/Application: 2\.15\.3/);
+ assert.match(pdf,/Watts \/ VA \/ Amps/);assert.match(pdf,/Application: 2\.15\.4/);
  if(isVA(mode)){
   assert.deepEqual(snapshot.result.results.map(r=>r.label),['Current','Apparent power']);
   assert.doesNotMatch(h.copied[0],/Power factor \(PF\)|Real input power:/);
@@ -160,7 +160,7 @@ await test('legacy W snapshots, summaries and PDF bytes stay immutable through l
  const h=harness(),record=h.store.save(legacySnapshot),frozen=JSON.stringify(record),summary=summaryFromSnapshot(record.snapshot),copy=copySummaryFromSnapshot(record.snapshot),pdf=createPDF(record.snapshot),storageBefore=h.data.get(RECORDS_KEY);
  h.navigate('saved');assert.match(h.nodes['#main'].innerHTML,/Watts \/ Amps · v2\.12\.0/);
  h.buttons.find(b=>b.dataset.recordAction==='pdf').onclick();assert.deepEqual(createPDF(h.pdfs[0]),pdf);
- loadButton(h,record.id).onclick();assertReady(h);assert.equal(h.ui.getSnapshot().moduleTitle,title);assert.equal(h.ui.getSnapshot().appVersion,'2.15.3');assert.equal(h.ui.states.amps.mode,'wattsToAmps');assert.equal(h.ui.states.amps.pf,1);
+ loadButton(h,record.id).onclick();assertReady(h);assert.equal(h.ui.getSnapshot().moduleTitle,title);assert.equal(h.ui.getSnapshot().appVersion,'2.15.4');assert.equal(h.ui.states.amps.mode,'wattsToAmps');assert.equal(h.ui.states.amps.pf,1);
  assert.equal(h.data.get(RECORDS_KEY),storageBefore,'Loading must not rewrite the saved library');
  h.change('mode','vaToAmps');h.change('value',10000);h.nodes['#save-calculation'].onclick();assert.equal(h.store.list().length,2);
  assert.equal(JSON.stringify(h.store.load(record.id)),frozen);assert.equal(summaryFromSnapshot(h.store.load(record.id).snapshot),summary);assert.equal(copySummaryFromSnapshot(h.store.load(record.id).snapshot),copy);assert.deepEqual(createPDF(h.store.load(record.id).snapshot),pdf);

@@ -67,7 +67,7 @@ test('small motor OCPD uses device-specific ratings, next size, and exact bounda
 test('motor ambient and terminal limitations change conductor',()=>{
  assert.equal(motor({...M,terminal:60}).motorData.conductorSize,'12');assert.notEqual(motor({...M,ambient:80}).motorData.conductorSize,motor(M).motorData.conductorSize);assert.ok(!motor({...M,ambient:-10}).error);
 });
-for(const patch of [{phase:'2'},{phase:'1',hp:15},{hp:1},{hp:11},{motorVoltage:480},{nameplateCurrent:''},{nameplateCurrent:0},{terminal:90},{ambient:81},{ambient:-11},{material:'steel'},{device:'instantaneous'},{overloadBasis:'auto'}])test(`reject motor ${JSON.stringify(patch)}`,()=>error(motor,{...M,...patch},/./));
+for(const patch of [{phase:'2'},{phase:'1',hp:15},{hp:.1},{hp:11},{motorVoltage:480},{nameplateCurrent:''},{nameplateCurrent:0},{terminal:90},{ambient:81},{ambient:-11},{material:'steel'},{device:'instantaneous'},{overloadBasis:'auto'}])test(`reject motor ${JSON.stringify(patch)}`,()=>error(motor,{...M,...patch},/./));
 test('motor does not apply ordinary small-conductor breaker caps',()=>{assert.equal(motor(M).motorData.ocpdLimit,35);assert.equal(motor(M).motorData.conductorSize,'14');});
 
 const egcCu=['14','12','10','8','6','4','3','2','1','1/0','2/0','3/0','4/0','250','350','400','500'];

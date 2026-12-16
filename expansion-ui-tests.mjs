@@ -27,7 +27,7 @@ change('motorVoltage',230);
 ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='None|10A|2.2A|Not fixed','recommendation suppressed below floor; maximum retained');
 ok(result().includes('15 A exceeds the initial limit'),'why there is no recommendation is visible');
 // Synthetic chart data; real user profiles must never be checked in.
-async function importMotor(rows){const input=d.querySelector('#motor-chart-file');Object.defineProperty(input,'files',{value:[{size:60,text:async()=>JSON.stringify({version:1,rows})}]});await input.onchange();}
+async function importMotor(rows,version=1){const input=d.querySelector('#motor-chart-file');Object.defineProperty(input,'files',{value:[{size:60,text:async()=>JSON.stringify({version,rows})}]});await input.onchange();}
 change('motorVoltage',115);
 await importMotor([[120,1/6,4.4,12],[277,1/6,1.7,8]]);
 ok(result().includes('12AImported chart'),'chart choice replaces the default floor');
@@ -47,6 +47,12 @@ await importMotor([[208,1/6,2.4,9],[208,1/6,2.4,9]]);
 ok(d.querySelector('#motor-chart-file').parentElement.textContent.includes('duplicate'),'invalid chart cannot replace the prior valid one');
 d.querySelector('#remove-motor-chart').click();
 ok(result().includes('15APreliminary'),'remove restores the generic recommendation');
+change('phase','3');change('motorVoltage',460);change('hp',.5);
+await importMotor([[3,480,.5,1.1,9],[1,208,.5,5.4,11]],2);
+ok(result().includes('9AImported chart'),'three-phase uses only the exact phase, voltage and HP row');
+ok(ui.getSnapshot().result.motorData.ocpdLimit===10,'half-HP three-phase NEC max is independent');
+ok(ui.getSnapshot().result.motorData.flc===1.1,'480 V system uses the 460 V NEC column');
+d.querySelector('#remove-motor-chart').click();
 open('grounding');change('mode','bonding');change('phaseSize','2000');ok(result().includes('12.5%'),'large bonding does not use GEC cap');change('mode','gec');ok(!result().includes('12.5% area'),'GEC distinct');
 open('box');d.querySelector('#save-calculation').click();d.querySelector('#record-new-project').value='QA Project';d.querySelector('#record-calculation-name').value='Mixed box';d.querySelector('dialog form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));ok(!d.querySelector('dialog'),'save dialog closes');
 open('saved');ok(d.querySelector('[data-record-action="load"]'),'saved record load');ok([...d.querySelectorAll('button')].some(b=>b.textContent==='Project PDF'),'project PDF control');
