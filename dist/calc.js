@@ -1,9 +1,9 @@
-import { mvPresetImpedance, mvSizeOptions } from './mv-cables.js?v=2.15.4';
-export { mvPresetImpedance, mvCableFamilies, mvCableOptions, mvSizeOptions, mvArrangementOptions, mvTemperatureOptions } from './mv-cables.js?v=2.15.4';
-import { necReference } from './code-references.js?v=2.15.4';
-export { calculateCableTray as tray, migrateCableTrayState, setTrayArrangement, trayPhysicalCount, cableTrayDiameterReferences, cableTraySingleSizes } from './cable-tray.js?v=2.15.4';
-import { formatCurrent, currentResult } from './current-display.js?v=2.15.4';
-import { checkVoltageInput, voltageSources } from './voltage.js?v=2.15.4';
+import { mvPresetImpedance, mvSizeOptions } from './mv-cables.js?v=2.15.5';
+export { mvPresetImpedance, mvCableFamilies, mvCableOptions, mvSizeOptions, mvArrangementOptions, mvTemperatureOptions } from './mv-cables.js?v=2.15.5';
+import { necReference } from './code-references.js?v=2.15.5';
+export { calculateCableTray as tray, migrateCableTrayState, setTrayArrangement, trayPhysicalCount, cableTrayDiameterReferences, cableTraySingleSizes } from './cable-tray.js?v=2.15.5';
+import { formatCurrent, currentResult } from './current-display.js?v=2.15.5';
+import { checkVoltageInput, voltageSources } from './voltage.js?v=2.15.5';
 // Calculation engines are intentionally independent of the UI/module registry.
 // NEC 2023 baseline. General circuits only; see module-specific scope and references.
 const sizes=['14','12','10','8','6','4','3','2','1','1/0','2/0','3/0','4/0','250','300','350','400','500','600','700','750'];

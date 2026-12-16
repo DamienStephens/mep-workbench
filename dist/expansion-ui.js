@@ -1,12 +1,12 @@
 // Unpublished v2.15 additions. Legacy engines and saved module IDs remain available.
-import * as calc from './calc.js?v=2.15.4';
-import * as extra from './expansion-calculators.js?v=2.15.4';
-import { getMotorProfile, motorWithProfile } from './motor-profile.js?v=2.15.4';
-export { bindMotorProfile } from './motor-profile.js?v=2.15.4';
-import { expansionModules } from './expansion-modules.js?v=2.15.4';
-import { faultCurrent, faultCurrentSizes } from './fault-current.js?v=2.15.4';
-import { createRecordStore, MAX_BACKUP_BYTES } from './calculation-records.js?v=2.15.4';
-import { downloadProjectPDF } from './pdf-report.js?v=2.15.4';
+import * as calc from './calc.js?v=2.15.5';
+import * as extra from './expansion-calculators.js?v=2.15.5';
+import { getMotorProfile, motorWithProfile } from './motor-profile.js?v=2.15.5';
+export { bindMotorProfile } from './motor-profile.js?v=2.15.5';
+import { expansionModules } from './expansion-modules.js?v=2.15.5';
+import { faultCurrent, faultCurrentSizes } from './fault-current.js?v=2.15.5';
+import { createRecordStore, MAX_BACKUP_BYTES } from './calculation-records.js?v=2.15.5';
+import { downloadProjectPDF } from './pdf-report.js?v=2.15.5';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=(key,label,value,unit,extra={})=>({key,label,value,unit,type:'number',min:0,step:'any',...extra});
 const select=(key,label,value,options,extra={})=>({key,label,value,type:'select',options,...extra});

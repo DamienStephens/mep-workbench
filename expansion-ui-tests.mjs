@@ -20,12 +20,14 @@ open('saved');ok(d.querySelector('#export-backup'),'JSON backup action');ok(d.qu
 open('motor');change('phase','1');ok(result().includes('supported exact motor table combination'),'phase change rejects incompatible saved voltage');ok(d.querySelector('#export-pdf').disabled,'invalid disables stale export');change('motorVoltage',230);ok(ui.getSnapshot(),'single phase corrected');
 change('motorVoltage',115);change('hp',1/6);change('nameplateCurrent',4);
 ok([...d.querySelectorAll('#results .result-hero .result-kicker')].map(el=>el.textContent).join('|')==='Recommended OCPD|Maximum OCPD|Motor FLA|NEC minimum OCPD','both OCPDs are headlines');
-ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='15A|15A|4.4A|Not fixed','single-phase fractional values visible');
+ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='10A|15A|4.4A|Not fixed','single-phase fractional values visible');
 ok(d.querySelector('#results details.calculation-details').textContent.includes('Minimum motor branch conductor'),'conductor stays in details');
 ok([...d.querySelector('[name="hp"]').options].some(o=>o.textContent==='1/6 hp'),'fraction is readable in picker');
 change('motorVoltage',230);
-ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='None|10A|2.2A|Not fixed','recommendation suppressed below floor; maximum retained');
-ok(result().includes('15 A exceeds the initial limit'),'why there is no recommendation is visible');
+ok([...d.querySelectorAll('#results .result-hero .result-value')].map(el=>el.textContent).join('|')==='10A|10A|2.2A|Not fixed','10 A breaker is recommended at an exact 10 A ceiling');
+change('device','timeDelay');
+ok(result().includes('15 A exceeds the initial limit'),'unchanged fuse policy explains why a recommendation is unavailable');
+change('device','inverse');
 // Synthetic chart data; real user profiles must never be checked in.
 async function importMotor(rows,version=1){const input=d.querySelector('#motor-chart-file');Object.defineProperty(input,'files',{value:[{size:60,text:async()=>JSON.stringify({version,rows})}]});await input.onchange();}
 change('motorVoltage',115);
@@ -46,7 +48,7 @@ ok(result().includes('No matching row'),'a missing chart combination does not ge
 await importMotor([[208,1/6,2.4,9],[208,1/6,2.4,9]]);
 ok(d.querySelector('#motor-chart-file').parentElement.textContent.includes('duplicate'),'invalid chart cannot replace the prior valid one');
 d.querySelector('#remove-motor-chart').click();
-ok(result().includes('15APreliminary'),'remove restores the generic recommendation');
+ok(result().includes('10APreliminary'),'remove restores the generic recommendation');
 change('phase','3');change('motorVoltage',460);change('hp',.5);
 await importMotor([[3,480,.5,1.1,9],[1,208,.5,5.4,11]],2);
 ok(result().includes('9AImported chart'),'three-phase uses only the exact phase, voltage and HP row');

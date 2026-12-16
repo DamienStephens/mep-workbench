@@ -1,3 +1,6 @@
+## v2.15.5: 10 A inverse-time breakers
+The default motor recommendation can now select a 10 A inverse-time breaker when it fits the modeled initial NEC maximum and the preliminary sizing check. Imported chart lookups, fuse recommendations, and calculations for the NEC maximum are unchanged.
+
 ## v2.15.4: Browser-local motor breaker charts
 Motor Circuits displays the motor table FLA, recommended OCPD, initial NEC maximum and the starting-current-based minimum requirement. An optional browser-local JSON chart can supply exact single- and three-phase inverse-time breaker recommendations. The chart is not part of the site, transmitted, or included in Workbench backups. Saved reports may include individual selected values. Version 2 rows are phase, voltage, horsepower, FLA and breaker amps. Supported chart voltages are 120/208/277 V single-phase and 208/240/480 V three-phase. Version 1 single-phase files still import. At 277 V, the chart is informational: the tool does not infer any NEC current, conductor or maximum rating.
 
